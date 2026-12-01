@@ -27,10 +27,18 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private AnnouncementView announcements;
+    private static volatile MainActivity current;
+
+    /** Ask the TV screen to re-read the state right now (used when a cue arrives). */
+    static void refreshNow() {
+        MainActivity a = current;
+        if (a != null && a.web != null) a.web.evaluateJavascript("window.pollNow && window.pollNow()", null);
+    }
     private long lastHandOffAt = 0;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
         TvService.start(this);
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -102,6 +110,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (current == this) current = null;
         if (announcements != null) announcements.release();
         if (web != null) web.destroy();
         super.onDestroy();
@@ -155,6 +164,18 @@ public class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        /** file "" = no special content. mode "once" or "hold". seq = cue number (a new cue restarts it). */
+        @JavascriptInterface public void showSpecial(final String file, final String mode, final int seq) {
+            main.post(() -> {
+                if (announcements == null) return;
+                Store store = Store.get(MainActivity.this);
+                if (file == null || file.isEmpty()) { announcements.clearSpecial(); return; }
+                java.io.File f = new java.io.File(store.specialDir(), file);
+                if (!f.isFile()) return;
+                announcements.showSpecial(f, "once".equals(mode), file + "#" + seq, () -> store.specialFinished(seq));
+            });
+        }
+
         /** true = play the announcement loop natively underneath the page. */
         @JavascriptInterface public void setAnnouncements(final boolean on) {
             main.post(() -> { if (announcements != null) announcements.setActive(on); });

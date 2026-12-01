@@ -199,6 +199,16 @@
     var changed = key !== playlistKey;
     items = state.items; playlistKey = key;
 
+    // Countdown / signage: the native player shows it; this page just stays transparent.
+    if (state.mode === 'special' && NATIVE) {
+      if (ytId || $('handoff').style.display === 'flex') stopLive();
+      $('banner').style.display = 'none';
+      $('welcome').style.display = 'none';
+      setNative(true);
+      window.ChurchTV.showSpecial(state.specialFile || '', state.specialMode || 'hold', state.specialSeq || 0);
+      return;
+    }
+    if (NATIVE && window.ChurchTV.showSpecial) window.ChurchTV.showSpecial('', '', 0);
     var liveWithVideo = state.mode === 'live' && state.videoId;
     $('banner').style.display = (state.mode === 'live' && !state.videoId) ? 'block' : 'none';
 
@@ -259,6 +269,7 @@
     poll();
   };
 
+  window.pollNow = poll;
   poll();
   setInterval(poll, 3000);
 })();

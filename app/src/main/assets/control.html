@@ -33,7 +33,9 @@
   button.danger:hover { border-color:var(--live); color:var(--live); }
   .row-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   #drop { border:2px dashed var(--line); border-radius:10px; padding:22px; text-align:center; cursor:pointer; }
-  #drop.over { border-color:var(--accent); }
+  #drop.over, #dropSp.over { border-color:var(--accent); }
+  #dropSp { border:2px dashed var(--line); border-radius:10px; padding:18px; text-align:center; cursor:pointer; }
+  code { font-size:12px; background:var(--bg); padding:1px 4px; border-radius:4px; }
   progress { width:100%; height:10px; margin-top:10px; }
   ul { list-style:none; margin:0; padding:0; }
   li.item { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
@@ -52,7 +54,7 @@
 </head>
 <body>
 <main>
-  <h1>Church TV</h1>
+  <h1><span id="tvName">Church TV</span> <span id="ver" class="muted" style="font-size:15px;font-weight:500"></span></h1>
 
   <section class="card" id="gate" style="display:none; max-width:420px">
     <h2 id="gateTitle">Enter PIN</h2>
@@ -70,6 +72,12 @@
       <span id="modePill" class="pill"><span class="dot"></span><span id="modeText">…</span></span>
       <span id="modeHow" class="muted"></span>
     </div>
+    <div id="specialBar" class="row-actions" style="display:none; align-items:center">
+      <span id="specialText" style="font-weight:600"></span>
+      <button class="primary" id="bBack">Back to announcements</button>
+    </div>
+    <div id="annOnly" class="muted" style="margin-top:8px; display:none">This TV shows announcements only (livestream switching is off in Settings).</div>
+    <div id="liveOnly">
     <div class="muted" id="checkText" style="margin-top:8px"></div>
     <div class="buttons">
       <button id="bAuto" data-mode="auto">Automatic</button>
@@ -77,6 +85,7 @@
       <button id="bAnn" data-mode="announcements">Show announcements</button>
     </div>
     <div class="muted" style="margin-top:8px">Automatic switches to the livestream when the channel goes live and back to announcements when it ends. A manual choice lasts until the stream starts or stops.</div>
+    </div>
     <div class="row-actions">
       <button class="small" id="bCheck">Check for livestream now</button>
       <button class="small" id="bReload">Restart TV screen</button>
@@ -86,6 +95,7 @@
 
   <section class="card">
     <h2>Announcements</h2>
+    <div id="followNote" class="muted" style="display:none; margin-bottom:10px"></div>
     <div id="drop">Drop videos or images here, or <u>click to choose files</u><br>
       <span class="muted">Videos and photos straight from a phone are fine (MP4, MOV, JPG, PNG, HEIC)</span></div>
     <input id="file" type="file" multiple accept="video/*,image/*,.heic,.heif" style="display:none">
@@ -95,13 +105,90 @@
   </section>
 
   <section class="card">
+    <h2>Countdown &amp; special signage</h2>
+    <div class="muted">Items here never play in the announcement loop. Put one on screen with <b>Show now</b>, or from ProPresenter (Rosstalk) or Companion (web link). <b>Play once</b> items (like the countdown) go back to normal when they finish. <b>Stay on screen</b> items (like sale signage) stay until you click <b>Back to announcements</b> or send the "back" cue.</div>
+    <div id="dropSp" style="margin-top:12px">Drop a countdown video or signage graphic here, or <u>click to choose a file</u></div>
+    <input id="fileSp" type="file" accept="video/*,image/*,.heic,.heif" style="display:none">
+    <div id="upWrapSp" style="display:none"><div class="muted" id="upTextSp"></div><progress id="upBarSp" max="100" value="0"></progress></div>
+    <ul id="spList" style="margin-top:12px"></ul>
+
+    <h2 style="margin-top:20px">Cues from ProPresenter and Companion</h2>
+    <div class="muted" id="cueHelp"></div>
+    <div class="grid2">
+      <div>
+        <label for="backCue">Rosstalk command for "Back to announcements"</label>
+        <input id="backCue" type="text" placeholder="e.g. CC 1:9">
+      </div>
+      <div>
+        <label for="rtFrom">Only accept Rosstalk from (optional)</label>
+        <input id="rtFrom" type="text" placeholder="ProPresenter computer's address, e.g. 192.168.1.20">
+      </div>
+    </div>
+    <div class="muted" style="margin-top:6px">Web link for "Back to announcements": <code id="backLink"></code> <button class="small" id="bCopyBack">Copy</button></div>
+    <div class="row-actions">
+      <button id="bCueSave">Save cue settings</button>
+      <button class="small" id="bNewKey">Make new link key</button>
+    </div>
+    <label>Recent cues (newest first)</label>
+    <pre id="cueLog" style="white-space:pre-wrap; font-size:12px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:200px; overflow:auto; margin:0">No cues received yet.</pre>
+  </section>
+
+  <section class="card">
+    <h2>This TV</h2>
+    <div class="grid2">
+      <div>
+        <label for="devName">Name (shown at the top of this page)</label>
+        <input id="devName" type="text" maxlength="40" placeholder="e.g. Lobby TV">
+      </div>
+      <div>
+        <label for="devLive">Livestream switching</label>
+        <select id="devLive">
+          <option value="1">On: switch to the YouTube livestream automatically</option>
+          <option value="0">Off: announcements only</option>
+        </select>
+      </div>
+    </div>
+    <div class="row-actions"><button class="primary" id="bDevSave">Save</button></div>
+
+    <h2 style="margin-top:20px">Copy announcements from another TV</h2>
+    <div class="muted">Upload to one TV only: this TV then copies its announcements, special content, order and loop settings every minute.</div>
+    <div id="syncOff">
+      <div class="grid2">
+        <div>
+          <label for="syncIp">Address of the TV you upload to</label>
+          <input id="syncIp" type="text" placeholder="e.g. 192.168.1.154">
+        </div>
+        <div>
+          <label for="syncPin">That TV's PIN</label>
+          <input id="syncPin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="8">
+        </div>
+      </div>
+      <div class="row-actions"><button id="bSyncLink">Start copying</button></div>
+    </div>
+    <div id="syncOn" style="display:none">
+      <div id="syncText" style="margin-top:8px"></div>
+      <div class="muted" id="syncWhen"></div>
+      <div id="syncRelink" style="display:none">
+        <label for="syncPin2">That TV's PIN</label>
+        <input id="syncPin2" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="8">
+        <div class="row-actions"><button id="bSyncRelink">Link again</button></div>
+      </div>
+      <div class="row-actions">
+        <button class="small" id="bSyncNow">Copy now</button>
+        <button class="small danger" id="bSyncOff">Stop copying</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Settings</h2>
+    <div id="loopFollowNote" class="muted" style="display:none">Loop settings are copied from the other TV.</div>
     <div class="grid2">
       <div>
         <label for="secs">Show each image for (seconds)</label>
         <input id="secs" type="number" min="2" max="600">
       </div>
-      <div>
+      <div class="liveSetting">
         <label for="pb">Play the livestream</label>
         <select id="pb">
           <option value="inapp">Inside Church TV (recommended)</option>
@@ -128,8 +215,10 @@
         </select>
       </div>
     </div>
-    <label for="chan">YouTube channel</label>
-    <input id="chan" type="text" placeholder="@yourchannel">
+    <div class="liveSetting">
+      <label for="chan">YouTube channel</label>
+      <input id="chan" type="text" placeholder="@yourchannel">
+    </div>
     <div class="row-actions"><button class="primary" id="bSave">Save settings</button></div>
   </section>
 
@@ -223,7 +312,8 @@ function render() {
   var s = state;
   var live = s.mode === 'live';
   $('modePill').className = 'pill ' + (live ? 'live' : 'ann');
-  $('modeText').textContent = live ? (s.videoId ? 'Showing livestream' : 'Waiting for livestream') : 'Showing announcements';
+  $('modeText').textContent = s.mode === 'special' ? 'Showing special content' :
+    live ? (s.videoId ? 'Showing livestream' : 'Waiting for livestream') : 'Showing announcements';
   $('modeHow').textContent = s.override ? 'Manual' : 'Automatic';
   $('checkText').textContent = 'YouTube @' + s.channel + ': ' + s.lastCheckResult + ' · checked ' + ago(s.lastCheck);
   ['bAuto','bLive','bAnn'].forEach(function (id) {
@@ -231,6 +321,7 @@ function render() {
     $(id).classList.toggle('sel', (s.override || 'auto') === m);
   });
   $('permWarn').style.display = s.autoStartReady ? 'none' : 'block';
+  renderExtras(s);
   $('space').textContent = 'Free space on TV: ' + fmtSize(s.freeBytes) + (s.display ? ' · ' + s.display : '');
 
   if (!settingsLoaded) {
@@ -239,7 +330,8 @@ function render() {
     settingsLoaded = true;
   }
 
-  var key = JSON.stringify(s.items);
+  var follower = !!s.syncFrom;
+  var key = JSON.stringify(s.items) + follower;
   if (key === lastListKey) return;
   lastListKey = key;
   var ul = $('list'); ul.innerHTML = '';
@@ -272,13 +364,148 @@ function render() {
       meta.lastChild.appendChild(q);
     }
     var c = document.createElement('div'); c.className = 'ctrls';
-    c.innerHTML = '<button class="small" title="Move up">↑</button><button class="small" title="Move down">↓</button><button class="small danger" title="Delete">Delete</button>';
+    c.innerHTML = follower ? '' : '<button class="small" title="Move up">↑</button><button class="small" title="Move down">↓</button><button class="small danger" title="Delete">Delete</button>';
     var q = '?name=' + encodeURIComponent(it.name);
-    c.children[0].onclick = function () { post('/api/move' + q + '&dir=up').then(refresh); };
-    c.children[1].onclick = function () { post('/api/move' + q + '&dir=down').then(refresh); };
-    c.children[2].onclick = function () { if (confirm('Delete "' + it.name + '"?')) post('/api/delete' + q).then(refresh); };
+    if (!follower) c.children[0].onclick = function () { post('/api/move' + q + '&dir=up').then(refresh); };
+    if (!follower) c.children[1].onclick = function () { post('/api/move' + q + '&dir=down').then(refresh); };
+    if (!follower) c.children[2].onclick = function () { if (confirm('Delete "' + it.name + '"?')) post('/api/delete' + q).then(refresh); };
     li.appendChild(th); li.appendChild(meta); li.appendChild(c); ul.appendChild(li);
   });
+}
+
+// ---- name/version, livestream on/off, copying, special content, cues ----
+var spKey = '', cueLoaded = false, devLoaded = false;
+function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+function cueLink(action) { return location.origin + '/cue/' + action + '?key=' + state.cueKey; }
+function copyText(t) {
+  var done = function () { toast('Link copied'); };
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(done); return; }
+  var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+  document.execCommand('copy'); document.body.removeChild(ta); done();
+}
+function renderExtras(s) {
+  $('tvName').textContent = s.tvName; document.title = s.tvName + ' Control';
+  $('ver').textContent = s.version ? 'version ' + s.version : '';
+  var ls = s.livestreamEnabled, follower = !!s.syncFrom;
+  $('liveOnly').style.display = ls ? 'block' : 'none';
+  $('annOnly').style.display = ls ? 'none' : 'block';
+  $('bCheck').style.display = ls ? '' : 'none';
+  Array.prototype.forEach.call(document.querySelectorAll('.liveSetting'), function (e) { e.style.display = ls ? '' : 'none'; });
+  $('modeHow').textContent = s.mode === 'special' ? '' : (!ls ? '' : (s.override ? 'Manual' : 'Automatic'));
+  // special bar
+  $('specialBar').style.display = s.mode === 'special' ? 'flex' : 'none';
+  $('specialText').textContent = s.mode === 'special' ? 'On screen now: ' + (s.specialTitle || '') : '';
+  if (s.mode === 'special') { $('modePill').className = 'pill live'; }
+  // follower (copies from another TV)
+  $('followNote').style.display = follower ? 'block' : 'none';
+  $('followNote').textContent = follower ? 'This TV copies its announcements from the TV at ' + s.syncFrom + '. Upload, delete and reorder there.' : '';
+  $('drop').style.display = follower ? 'none' : 'block';
+  $('dropSp').style.display = follower ? 'none' : 'block';
+  $('loopFollowNote').style.display = follower ? 'block' : 'none';
+  ['secs', 'tr', 'trms'].forEach(function (id) { $(id).disabled = follower; });
+  $('bSave').style.display = (follower && !ls) ? 'none' : '';
+  $('syncOff').style.display = follower ? 'none' : 'block';
+  $('syncOn').style.display = follower ? 'block' : 'none';
+  $('syncText').textContent = follower ? (s.syncStatus || 'Copying from ' + s.syncFrom + '…') : '';
+  $('syncWhen').textContent = s.syncTime ? 'Last checked ' + ago(s.syncTime) : '';
+  $('syncRelink').style.display = follower && !s.syncLinked ? 'block' : 'none';
+  if (!devLoaded) { $('devName').value = s.tvName; $('devLive').value = ls ? '1' : '0'; devLoaded = true; }
+  // cues
+  var host = location.hostname;
+  $('cueHelp').innerHTML = 'ProPresenter: add a Rosstalk device with address <code>' + esc(host) + '</code> and port <code>7788</code>, ' +
+    'then type the command you send into the item\u2019s "Rosstalk command" box below (ProPresenter adds "CC" itself, and "CC 1:5" and "1:5" both work). ' +
+    'Companion: add a "Generic HTTP" connection and have your button send a GET request to the item\u2019s web link.';
+  $('backLink').textContent = cueLink('back');
+  if (!cueLoaded) { $('backCue').value = s.backCue; $('rtFrom').value = s.rosstalkFrom; cueLoaded = true; }
+  $('backCue').disabled = follower;
+  $('cueLog').textContent = s.cueLog && s.cueLog.length ? s.cueLog.join('\n') : 'No cues received yet.';
+  // special items list
+  var k = JSON.stringify(s.specials) + follower + s.cueKey;
+  if (k === spKey) return;
+  spKey = k;
+  var ul = $('spList'); ul.innerHTML = '';
+  if (!s.specials.length) { ul.innerHTML = '<li class="muted">Nothing here yet. Upload your countdown video or a signage graphic.</li>'; return; }
+  s.specials.forEach(function (it) {
+    var li = document.createElement('li'); li.className = 'item'; li.style.flexWrap = 'wrap';
+    var src = '/special/' + encodeURIComponent(it.file) + '?v=' + it.v, th;
+    if (it.type === 'image') { th = document.createElement('img'); th.src = src; }
+    else { th = document.createElement('video'); th.src = src + '#t=1'; th.preload = 'metadata'; th.muted = true; }
+    th.className = 'thumb';
+    var box = document.createElement('div'); box.className = 'meta';
+    box.innerHTML = '<input type="text" maxlength="60" class="spTitle">' +
+      '<div class="grid2" style="gap:8px; margin-top:6px"><select class="spMode"><option value="once">Play once</option>' +
+      '<option value="hold">Stay on screen</option></select>' +
+      '<input type="text" class="spCue" maxlength="60" placeholder="Rosstalk command, e.g. CC 1:5"></div>' +
+      '<div class="muted" style="margin-top:6px; overflow-wrap:anywhere">Web link: <code class="spLink"></code> <button class="small spCopy">Copy</button></div>' +
+      '<div class="muted spInfo"></div>';
+    box.querySelector('.spTitle').value = it.title;
+    box.querySelector('.spMode').value = it.mode;
+    box.querySelector('.spCue').value = it.cue || '';
+    box.querySelector('.spLink').textContent = cueLink(it.id);
+    box.querySelector('.spInfo').textContent = (it.type === 'image' ? 'Graphic' : 'Video') + (it.dims ? ' · ' + it.dims.replace('x', '\u00d7') : '') + ' · ' + fmtSize(it.size);
+    box.querySelector('.spCopy').onclick = function () { copyText(cueLink(it.id)); };
+    ['spTitle', 'spMode', 'spCue'].forEach(function (c) { box.querySelector('.' + c).disabled = follower; });
+    var c = document.createElement('div'); c.className = 'ctrls'; c.style.flexDirection = 'column';
+    c.innerHTML = '<button class="small primary">Show now</button>' + (follower ? '' : '<button class="small">Save</button><button class="small danger">Delete</button>');
+    var q = '?id=' + encodeURIComponent(it.id);
+    c.children[0].onclick = function () { post('/api/special-show' + q).then(function () { toast('On the TV now'); refresh(); }).catch(function (e) { toast(e.message); }); };
+    if (!follower) {
+      c.children[1].onclick = function () {
+        post('/api/special-update' + q + '&title=' + encodeURIComponent(box.querySelector('.spTitle').value) +
+          '&mode=' + box.querySelector('.spMode').value + '&cue=' + encodeURIComponent(box.querySelector('.spCue').value))
+          .then(function () { toast('Saved'); spKey = ''; refresh(); }).catch(function (e) { toast(e.message); });
+      };
+      c.children[2].onclick = function () { if (confirm('Delete "' + it.title + '"?')) post('/api/special-delete' + q).then(function () { spKey = ''; refresh(); }); };
+    }
+    li.appendChild(th); li.appendChild(box); li.appendChild(c); ul.appendChild(li);
+  });
+}
+
+$('bBack').onclick = function () { post('/api/special-stop').then(function () { toast('Back to announcements'); refresh(); }); };
+$('bCopyBack').onclick = function () { copyText(cueLink('back')); };
+$('bCueSave').onclick = function () {
+  post('/api/cue-settings?backCue=' + encodeURIComponent($('backCue').value) + '&rosstalkFrom=' + encodeURIComponent($('rtFrom').value))
+    .then(function () { toast('Cue settings saved'); cueLoaded = false; refresh(); }).catch(function (e) { toast(e.message); });
+};
+$('bNewKey').onclick = function () {
+  if (!confirm('Make a new key? Web links you already put into Companion will stop working until you copy the new ones.')) return;
+  post('/api/cue-key').then(function () { spKey = ''; toast('New key made. Copy the new links into Companion.'); refresh(); });
+};
+$('bDevSave').onclick = function () {
+  post('/api/device?name=' + encodeURIComponent($('devName').value) + '&livestream=' + $('devLive').value)
+    .then(function () { devLoaded = false; settingsLoaded = false; toast('Saved'); refresh(); }).catch(function (e) { toast(e.message); });
+};
+$('bSyncLink').onclick = function () {
+  toast('Contacting the other TV…');
+  post('/api/sync-link?ip=' + encodeURIComponent($('syncIp').value.trim()) + '&pin=' + encodeURIComponent($('syncPin').value.trim()))
+    .then(function () { $('syncPin').value = ''; lastListKey = ''; spKey = ''; toast('Linked. Copying now; large videos can take a few minutes.'); setTimeout(refresh, 1500); })
+    .catch(function (e) { toast(e.message); });
+};
+$('bSyncRelink').onclick = function () {
+  post('/api/sync-link?ip=' + encodeURIComponent(state.syncFrom) + '&pin=' + encodeURIComponent($('syncPin2').value.trim()))
+    .then(function () { $('syncPin2').value = ''; toast('Linked again'); refresh(); }).catch(function (e) { toast(e.message); });
+};
+$('bSyncNow').onclick = function () { post('/api/sync-now').then(function () { toast('Copying…'); setTimeout(refresh, 3000); }); };
+$('bSyncOff').onclick = function () {
+  if (!confirm('Stop copying? This TV keeps what it has, and you can then manage it directly.')) return;
+  post('/api/sync-off').then(function () { lastListKey = ''; spKey = ''; refresh(); });
+};
+
+// special-content uploads (one file at a time)
+$('dropSp').onclick = function () { $('fileSp').click(); };
+$('fileSp').onchange = function () { if ($('fileSp').files[0]) uploadSpecial($('fileSp').files[0]); $('fileSp').value = ''; };
+$('dropSp').ondragover = function (e) { e.preventDefault(); $('dropSp').classList.add('over'); };
+$('dropSp').ondragleave = function () { $('dropSp').classList.remove('over'); };
+$('dropSp').ondrop = function (e) { e.preventDefault(); $('dropSp').classList.remove('over'); if (e.dataTransfer.files[0]) uploadSpecial(e.dataTransfer.files[0]); };
+function uploadSpecial(f) {
+  $('upWrapSp').style.display = 'block';
+  $('upTextSp').textContent = 'Uploading ' + f.name + ' (' + fmtSize(f.size) + ')';
+  var x = new XMLHttpRequest();
+  x.open('POST', '/api/special-upload?name=' + encodeURIComponent(f.name) + '&title=' + encodeURIComponent(f.name.replace(/\.[^.]*$/, '')));
+  x.upload.onprogress = function (e) { if (e.lengthComputable) $('upBarSp').value = 100 * e.loaded / e.total; };
+  x.onload = function () { $('upWrapSp').style.display = 'none'; if (x.status === 401) return showGate(); toast(x.status === 200 ? 'Added ' + f.name : x.responseText); spKey = ''; refresh(); };
+  x.onerror = function () { $('upWrapSp').style.display = 'none'; toast('Upload failed'); };
+  x.send(f);
 }
 
 function refresh() {

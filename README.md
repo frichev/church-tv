@@ -76,6 +76,34 @@ For privacy, the TV never shows the control page address on screen. If you forge
 
 ---
 
+## Two TVs: copying announcements
+
+You only upload to **one** TV (the Connections Room TV). On the other TV's control page, under **This TV**:
+
+1. Set the **Name** (for example "Lobby TV") and, for an announcements-only TV, set **Livestream switching** to **Off**. Click **Save**.
+2. Under **Copy announcements from another TV**, enter the address of the TV you upload to (for example `192.168.1.154`) and that TV's PIN. Click **Start copying**.
+
+Every minute, the second TV copies new announcements and special content, removes anything you deleted, and follows the order and loop settings. Its own page shows what it copied and when. If you change the PIN on the main TV, the second TV asks for the new PIN.
+
+Give **both** TVs reserved addresses in the router, so they can always find each other.
+
+## Countdown and special signage
+
+Under **Countdown & special signage** on the main TV, upload your countdown video and any signage graphics. They never play in the normal loop. For each item, choose:
+
+- **Play once:** for example, the countdown. Each TV goes back to normal when it ends. A TV with livestream switching on then picks up the stream as soon as it starts.
+- **Stay on screen:** for example, sale signage. It stays until you click **Back to announcements** or send the "back" cue.
+
+There are three ways to put an item on screen:
+
+- **Show now**, on the control page. This is the discreet way from a phone, since nothing appears on the TV except the switch itself.
+- **ProPresenter (Rosstalk):** add a Rosstalk device pointing at the TV's address on port **7788**, and type the command you send (for example `CC 1:5`) into the item's **Rosstalk command** box. To trigger both TVs, add one Rosstalk device per TV.
+- **Companion (web link):** add a **Generic HTTP** connection, and have the button send a GET request to the item's **Web link**. Copy the link from the control page; it contains a secret key.
+
+**Recent cues** on the control page lists every Rosstalk message and web link the TV received, exactly as it arrived. That's the quickest way to check what ProPresenter is sending. If the same cue arrives twice within 10 seconds (for example from ProPresenter and from Companion), the second one is ignored.
+
+---
+
 ## Troubleshooting
 
 | Problem | Fix |

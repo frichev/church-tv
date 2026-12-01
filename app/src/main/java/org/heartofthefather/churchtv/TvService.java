@@ -65,6 +65,28 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         scheduler = Executors.newSingleThreadScheduledExecutor();
         scheduler.scheduleWithFixedDelay(this::runCheck, 2, CHECK_EVERY_SECONDS, TimeUnit.SECONDS);
+        // Copying from another TV runs on its own thread so big downloads never delay live checks.
+        syncExec = Executors.newSingleThreadScheduledExecutor();
+        syncExec.scheduleWithFixedDelay(this::runSync, 10, 60, TimeUnit.SECONDS);
+        rosstalk = new Rosstalk(store);
+        rosstalk.start();
+    }
+
+    private ScheduledExecutorService syncExec;
+    private Rosstalk rosstalk;
+
+    private void runSync() {
+        try { if (Sync.run(store)) mediaChanged(); } catch (Throwable t) { Log.w(TAG, "sync failed", t); }
+    }
+
+    @Override public String syncLink(String ip, String pin) {
+        String msg = Sync.link(store, ip, pin, WebServer.localIp());
+        if (msg == null) syncNow();
+        return msg;
+    }
+
+    @Override public void syncNow() {
+        if (syncExec != null && !syncExec.isShutdown()) syncExec.execute(this::runSync);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) { return START_STICKY; }
@@ -72,6 +94,8 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
     @Override public void onDestroy() {
         try { unregisterReceiver(screenOn); } catch (Exception ignored) { }
         if (scheduler != null) scheduler.shutdownNow();
+        if (syncExec != null) syncExec.shutdownNow();
+        if (rosstalk != null) rosstalk.stop();
         if (web != null) web.stop();
         super.onDestroy();
     }
@@ -81,6 +105,7 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
     // ---------- live checking ----------
 
     private void runCheck() {
+        if (!store.livestreamEnabled()) { store.setCheckNote("Livestream switching is off on this TV"); return; }
         try {
             LiveChecker.Result r = LiveChecker.check(store.channel());
             if (!r.ok) { store.setCheckNote(r.note + " — will retry"); return; }
@@ -105,7 +130,10 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
     // ---------- reacting to mode changes ----------
 
     @Override public void onModeChanged(String effectiveMode) {
-        main.post(() -> bringToFront("mode → " + effectiveMode));
+        main.post(() -> {
+            bringToFront("mode → " + effectiveMode);
+            MainActivity.refreshNow();   // react to cues immediately, not at the next 3-second check
+        });
     }
 
     @Override public void reloadPlayer() {
@@ -171,7 +199,10 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
 
     /** Make 4K still-video copies of new photos and remove copies of deleted ones. */
     @Override public void mediaChanged() {
-        Still4K.convertAll(store.playlist(), store.mediaDir());
+        java.util.List<java.io.File> photos = new java.util.ArrayList<>();
+        for (String n : store.playlist()) photos.add(new java.io.File(store.mediaDir(), n));
+        for (org.json.JSONObject o : store.specials()) photos.add(new java.io.File(store.specialDir(), o.optString("file")));
+        Still4K.convertAll(photos);
     }
 
     @Override public void showTestPattern() {

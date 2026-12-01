@@ -32,7 +32,12 @@ public final class Store {
 
     private final SharedPreferences prefs;
     private final File mediaDir;
+    private final File specialDir;
     private Listener listener;
+
+    // Special content currently on screen (in memory: a restart always returns to normal)
+    private String activeSpecial = null;   // special id
+    private int specialSeq = 0;            // bumps on every cue, so a repeated cue restarts the item
 
     // Live status (in memory; re-detected after every restart)
     private boolean live = false;
@@ -46,6 +51,9 @@ public final class Store {
         mediaDir = new File(ctx.getFilesDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         mediaDir.mkdirs();
+        specialDir = new File(ctx.getFilesDir(), "special");
+        //noinspection ResultOfMethodCallIgnored
+        specialDir.mkdirs();
         // Remove anything left over from an upload that was cut off (e.g. the TV lost power).
         File[] leftovers = mediaDir.listFiles();
         if (leftovers != null) for (File f : leftovers) {
@@ -103,6 +111,8 @@ public final class Store {
     public synchronized String override() { return prefs.getString("override", null); }
 
     public synchronized String effectiveMode() {
+        if (activeSpecial != null && special(activeSpecial) != null) return "special";
+        if (!livestreamEnabled()) return "announcements";
         String o = override();
         if (o != null) return o;
         return live ? "live" : "announcements";
@@ -113,6 +123,7 @@ public final class Store {
         Listener l;
         synchronized (this) {
             before = effectiveMode();
+            if ("live".equals(mode) && !livestreamEnabled()) mode = null;
             if ("live".equals(mode) || "announcements".equals(mode)) prefs.edit().putString("override", mode).apply();
             else prefs.edit().remove("override").apply();
             after = effectiveMode();
@@ -230,6 +241,268 @@ public final class Store {
         savePlaylist(list);
     }
 
+    // ---------- this TV ----------
+
+    public synchronized String tvName() { return prefs.getString("tvName", "Church TV"); }
+
+    /** false = a pure announcement display (never checks YouTube, never switches to a stream). */
+    public synchronized boolean livestreamEnabled() { return prefs.getBoolean("livestream", true); }
+
+    public void updateDevice(String name, Boolean livestream) {
+        Listener l; String after;
+        synchronized (this) {
+            SharedPreferences.Editor e = prefs.edit();
+            if (name != null) {
+                String n = name.trim().replaceAll("[\\p{Cntrl}<>]", "");
+                if (n.length() > 40) n = n.substring(0, 40);
+                if (!n.isEmpty()) e.putString("tvName", n);
+            }
+            if (livestream != null) {
+                e.putBoolean("livestream", livestream);
+                if (!livestream) { e.remove("override"); live = false; liveVideoId = null; }
+            }
+            e.apply();
+            after = effectiveMode();
+            l = listener;
+        }
+        if (l != null) l.onModeChanged(after);
+    }
+
+    // ---------- copying announcements from another TV ----------
+
+    /** IP of the TV this one copies its announcements from, or "" (this TV is managed directly). */
+    public synchronized String syncFrom() { return prefs.getString("syncFrom", ""); }
+    public synchronized String syncToken() { return prefs.getString("syncToken", ""); }
+
+    public synchronized void setSync(String ip, String token) {
+        prefs.edit().putString("syncFrom", ip == null ? "" : ip).putString("syncToken", token == null ? "" : token).apply();
+    }
+
+    private String syncStatus = "";
+    private long syncTime = 0;
+    public synchronized void setSyncStatus(String s) { syncStatus = s; syncTime = System.currentTimeMillis(); }
+
+    /** Replace the playlist order (used when copying from another TV). */
+    public synchronized void setPlaylist(List<String> names) {
+        List<String> kept = new ArrayList<>();
+        for (String n : names) if (new File(mediaDir, n).isFile() && !kept.contains(n)) kept.add(n);
+        savePlaylist(kept);
+    }
+
+    // ---------- special content (countdown, signage) ----------
+
+    public File specialDir() { return specialDir; }
+
+    /** All special items: {id, file, title, mode ("once"|"hold"), cue (Rosstalk command)}. */
+    public synchronized List<JSONObject> specials() {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("specials", "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public synchronized JSONObject special(String id) {
+        for (JSONObject o : specials()) if (id != null && id.equals(o.optString("id"))) return o;
+        return null;
+    }
+
+    public synchronized void saveSpecials(List<JSONObject> list) {
+        JSONArray a = new JSONArray();
+        for (JSONObject o : list) a.put(o);
+        prefs.edit().putString("specials", a.toString()).apply();
+        playlistVersion++;
+    }
+
+    public synchronized String addSpecial(String file, String title) {
+        List<JSONObject> list = specials();
+        String id = randomHex(4);
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", id);
+            o.put("file", file);
+            String t = title == null || title.trim().isEmpty() ? file.replaceAll("\\.[^.]*$", "") : title.trim();
+            o.put("title", t.length() > 60 ? t.substring(0, 60) : t);
+            o.put("mode", "video".equals(typeOf(file)) ? "once" : "hold");
+            o.put("cue", "");
+        } catch (JSONException ignored) { }
+        list.add(o);
+        saveSpecials(list);
+        return id;
+    }
+
+    public synchronized boolean updateSpecial(String id, String title, String mode, String cue) {
+        List<JSONObject> list = specials();
+        boolean found = false;
+        for (JSONObject o : list) {
+            if (!id.equals(o.optString("id"))) continue;
+            try {
+                if (title != null && !title.trim().isEmpty()) o.put("title", title.trim().length() > 60 ? title.trim().substring(0, 60) : title.trim());
+                if ("once".equals(mode) || "hold".equals(mode)) o.put("mode", mode);
+                if (cue != null) o.put("cue", cue.trim().length() > 60 ? cue.trim().substring(0, 60) : cue.trim());
+            } catch (JSONException ignored) { }
+            found = true;
+        }
+        if (found) saveSpecials(list);
+        return found;
+    }
+
+    public void deleteSpecial(String id) {
+        boolean wasActive;
+        synchronized (this) {
+            List<JSONObject> list = specials();
+            List<JSONObject> kept = new ArrayList<>();
+            for (JSONObject o : list) {
+                if (id.equals(o.optString("id"))) {
+                    File f = new File(specialDir, o.optString("file"));
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                } else kept.add(o);
+            }
+            saveSpecials(kept);
+            wasActive = id.equals(activeSpecial);
+        }
+        if (wasActive) stopSpecial();
+    }
+
+    /** Puts a special item on screen (a repeat of the same cue restarts it). */
+    public void startSpecial(String id) {
+        Listener l; String after;
+        synchronized (this) {
+            if (special(id) == null) return;
+            activeSpecial = id;
+            specialSeq++;
+            after = effectiveMode();
+            l = listener;
+        }
+        Diag.log("Special content on: " + special(id).optString("title"));
+        if (l != null) l.onModeChanged(after);
+    }
+
+    /** Back to normal (announcements, or the livestream on a TV that does livestreams). */
+    public void stopSpecial() {
+        Listener l; String after;
+        synchronized (this) {
+            if (activeSpecial == null) return;
+            activeSpecial = null;
+            after = effectiveMode();
+            l = listener;
+        }
+        Diag.log("Special content off");
+        if (l != null) l.onModeChanged(after);
+    }
+
+    /** Called when a "play once" item finishes; ignored if a newer cue has replaced it. */
+    public void specialFinished(int seq) {
+        synchronized (this) { if (seq != specialSeq || activeSpecial == null) return; }
+        stopSpecial();
+    }
+
+    public synchronized String activeSpecial() { return activeSpecial; }
+    public synchronized int specialSeq() { return specialSeq; }
+
+    // ---------- cues (ProPresenter Rosstalk, Companion HTTP) ----------
+
+    /** Secret part of the HTTP cue links, so only Companion/your devices can trigger them. */
+    public synchronized String cueKey() {
+        String k = prefs.getString("cueKey", null);
+        if (k == null) { k = randomHex(8); prefs.edit().putString("cueKey", k).apply(); }
+        return k;
+    }
+
+    public synchronized void newCueKey() { prefs.edit().putString("cueKey", randomHex(8)).apply(); }
+
+    /** Rosstalk command that means "back to normal". */
+    public synchronized String backCue() { return prefs.getString("backCue", ""); }
+    public synchronized void setBackCue(String c) { prefs.edit().putString("backCue", c == null ? "" : c.trim()).apply(); }
+
+    /** Only accept Rosstalk from this address ("" = from anywhere on the network). */
+    public synchronized String rosstalkFrom() { return prefs.getString("rosstalkFrom", ""); }
+    public synchronized void setRosstalkFrom(String ip) { prefs.edit().putString("rosstalkFrom", ip == null ? "" : ip.trim()).apply(); }
+
+    /** "CC 1:5", "cc 1:5" and "1:5" all count as the same command (ProPresenter adds "CC"). */
+    public static String normCue(String c) {
+        if (c == null) return "";
+        String n = c.trim().replaceAll("\\s+", " ").toUpperCase(Locale.US);
+        if (n.startsWith("CC ")) n = n.substring(3).trim();
+        return n;
+    }
+
+    private final java.util.ArrayDeque<String> cueLog = new java.util.ArrayDeque<>();
+    private String lastCueAction = "";
+    private long lastCueTime = 0;
+
+    private synchronized void logCue(String line) {
+        cueLog.addFirst(new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date()) + "  " + line);
+        while (cueLog.size() > 15) cueLog.removeLast();
+        Diag.log("Cue: " + line);
+    }
+
+    /**
+     * Runs a cue. action = special id, "back", "announcements", "auto" or "live".
+     * The same cue twice within 10 seconds (e.g. sent by both ProPresenter and Companion) counts once.
+     */
+    public String runCue(String action, String source) {
+        synchronized (this) {
+            long now = System.currentTimeMillis();
+            if (action.equals(lastCueAction) && now - lastCueTime < 10000) {
+                logCue(source + " -> ignored (same cue a moment ago)");
+                return "duplicate ignored";
+            }
+            lastCueAction = action;
+            lastCueTime = now;
+        }
+        JSONObject sp = special(action);
+        if (sp != null) {
+            logCue(source + " -> show \"" + sp.optString("title") + "\"");
+            startSpecial(action);
+            return "showing " + sp.optString("title");
+        }
+        switch (action) {
+            case "back":
+                logCue(source + " -> back to normal");
+                stopSpecial();
+                return "back to normal";
+            case "announcements":
+                logCue(source + " -> announcements");
+                stopSpecial();
+                if (livestreamEnabled()) setOverride("announcements");
+                return "announcements";
+            case "auto":
+                logCue(source + " -> automatic");
+                stopSpecial();
+                setOverride(null);
+                return "automatic";
+            case "live":
+                if (!livestreamEnabled()) { logCue(source + " -> livestream (off on this TV)"); return "livestream is off on this TV"; }
+                logCue(source + " -> livestream");
+                stopSpecial();
+                setOverride("live");
+                return "livestream";
+        }
+        logCue(source + " -> unknown cue");
+        return "unknown cue";
+    }
+
+    /** A Rosstalk message arrived: find what it's mapped to. */
+    public void rosstalk(String message, String fromIp) {
+        String allowed = rosstalkFrom();
+        if (!allowed.isEmpty() && !allowed.equals(fromIp)) {
+            synchronized (this) { logCue("Rosstalk \"" + message + "\" from " + fromIp + " -> refused (only " + allowed + " allowed)"); }
+            return;
+        }
+        String n = normCue(message);
+        String action = null;
+        for (JSONObject o : specials()) if (!o.optString("cue").isEmpty() && normCue(o.optString("cue")).equals(n)) { action = o.optString("id"); break; }
+        if (action == null && !backCue().isEmpty() && normCue(backCue()).equals(n)) action = "back";
+        if (action == null) {
+            synchronized (this) { logCue("Rosstalk \"" + message + "\" from " + fromIp + " -> not linked to anything yet"); }
+            return;
+        }
+        runCue(action, "Rosstalk \"" + message + "\" from " + fromIp);
+    }
+
     // ---------- control-page PIN ----------
 
     public static boolean validPinFormat(String pin) {
@@ -338,6 +611,36 @@ public final class Store {
             }
             o.put("items", items);
             o.put("freeBytes", mediaDir.getUsableSpace());
+            o.put("tvName", tvName());
+            o.put("livestreamEnabled", livestreamEnabled());
+            o.put("syncFrom", syncFrom());
+            o.put("syncLinked", !syncToken().isEmpty());
+            o.put("syncStatus", syncStatus);
+            o.put("syncTime", syncTime);
+            JSONArray sp = new JSONArray();
+            for (JSONObject x : specials()) {
+                JSONObject c = new JSONObject(x.toString());
+                File f = new File(specialDir, x.optString("file"));
+                c.put("type", typeOf(x.optString("file")));
+                c.put("size", f.length());
+                c.put("v", f.lastModified());
+                sp.put(c);
+            }
+            o.put("specials", sp);
+            o.put("activeSpecial", activeSpecial == null ? JSONObject.NULL : activeSpecial);
+            if (activeSpecial != null && special(activeSpecial) != null) {
+                JSONObject a = special(activeSpecial);
+                o.put("specialFile", a.optString("file"));
+                o.put("specialMode", a.optString("mode"));
+                o.put("specialTitle", a.optString("title"));
+            }
+            o.put("specialSeq", specialSeq);
+            o.put("cueKey", cueKey());
+            o.put("backCue", backCue());
+            o.put("rosstalkFrom", rosstalkFrom());
+            JSONArray log = new JSONArray();
+            for (String l : cueLog) log.put(l);
+            o.put("cueLog", log);
         } catch (JSONException ignored) { }
         return o;
     }

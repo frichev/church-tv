@@ -74,7 +74,7 @@ public class AnnouncementView extends FrameLayout {
     private final Runnable watchPlaylist = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            if (!key().equals(playlistKey)) restart();
+            if (specialKey == null && !key().equals(playlistKey)) restart();
             h.postDelayed(this, 3000);
         }
     };
@@ -240,30 +240,37 @@ public class AnnouncementView extends FrameLayout {
         currentPhoto = currentPhotoSmall = null;
         showing = NONE;
         showingStill = false;
+        specialKey = null;
+        specialDone = null;
     }
 
     // ------------------------------------------------------------------ loop
 
     private void next() {
         h.removeCallbacks(advance);
-        if (!running || paused) return;
+        if (!running || paused || specialKey != null) return;
         List<String> items = store.playlist();
         if (items.isEmpty()) { clearAll(); return; }
         idx = (idx + 1) % items.size();
         final String name = items.get(idx);
         final boolean single = items.size() == 1;
+        final int gen = ++generation;
+        transitionTo(gen, onShown -> show(new File(store.mediaDir(), name), single, gen, onShown));
+    }
 
+    private interface Shower { void show(Runnable onShown); }
+
+    /** Runs the chosen transition (dissolve / fade through black / cut) into whatever shower puts up. */
+    private void transitionTo(final int gen, final Shower shower) {
         String t = store.transition();
         final long ms = store.transitionMs();
-        final int gen = ++generation;
-
         if (showing == NONE || "none".equals(t) || ms <= 0) {
-            show(name, single, gen, () -> { });
+            shower.show(() -> { });
         } else if ("black".equals(t)) {
             black.animate().cancel();
             black.animate().alpha(1f).setDuration(ms / 2).withEndAction(() -> {
                 if (gen != generation) return;
-                show(name, single, gen, () -> black.animate().alpha(0f).setDuration(ms / 2));
+                shower.show(() -> black.animate().alpha(0f).setDuration(ms / 2));
             });
         } else { // cross dissolve: freeze the outgoing picture on top, put the new one underneath, fade
             snapshot(snap -> {
@@ -273,7 +280,7 @@ public class AnnouncementView extends FrameLayout {
                 else overlay.setImageDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
                 overlay.setAlpha(1f);
                 overlay.setVisibility(VISIBLE);
-                show(name, single, gen, () -> overlay.animate().alpha(0f).setDuration(ms).withEndAction(() -> {
+                shower.show(() -> overlay.animate().alpha(0f).setDuration(ms).withEndAction(() -> {
                     if (gen != generation) return;
                     overlay.setVisibility(GONE);
                     overlay.setImageDrawable(null);
@@ -282,9 +289,37 @@ public class AnnouncementView extends FrameLayout {
         }
     }
 
-    private void show(String name, boolean single, int gen, Runnable onShown) {
-        final File f = new File(store.mediaDir(), name);
-        if ("video".equals(Store.typeOf(name))) { playVideo(f, single, gen, onShown, false, null); return; }
+    // ------------------------------------------------------------------ special content
+
+    private String specialKey = null;   // which special item (and cue number) is on screen
+    private Runnable specialDone = null;
+
+    /**
+     * Shows a countdown/signage item instead of the loop. once=true: play the video one time,
+     * then call done. Otherwise hold it (videos loop) until clearSpecial().
+     */
+    public void showSpecial(File f, boolean once, String key, Runnable done) {
+        if (key.equals(specialKey)) return;
+        specialKey = key;                 // set first, so starting the view doesn't start the loop
+        specialDone = once ? done : null;
+        if (!running) setActive(true);
+        h.removeCallbacks(advance);
+        final int gen = ++generation;
+        final boolean isVideo = "video".equals(Store.typeOf(f.getName()));
+        Diag.log("Showing special " + f.getName() + (once && isVideo ? " (plays once)" : " (stays up)"));
+        transitionTo(gen, onShown -> show(f, !(once && isVideo), gen, onShown));
+    }
+
+    /** Leave special content and go back to the announcement loop. */
+    public void clearSpecial() {
+        if (specialKey == null) return;
+        specialKey = null;
+        specialDone = null;
+        if (running) restart();
+    }
+
+    private void show(final File f, boolean single, int gen, Runnable onShown) {
+        if ("video".equals(Store.typeOf(f.getName()))) { playVideo(f, single, gen, onShown, false, null); return; }
         final File still = Still4K.videoFor(f);
         if (still == null) { showPhoto(f, single, gen, onShown); return; }
         // Photo has a 4K still-video version: show that through the 4K video hardware.
@@ -581,7 +616,11 @@ public class AnnouncementView extends FrameLayout {
                 return false;
             });
             // A still photo just stays on its last frame; a real video moves on.
-            p.setOnCompletionListener(x -> { if (gen == generation && !still) next(); });
+            p.setOnCompletionListener(x -> {
+                if (gen != generation || still) return;
+                if (specialKey != null) { if (specialDone != null) { Runnable d = specialDone; specialDone = null; d.run(); } }
+                else next();
+            });
             p.setOnErrorListener((x, what, extra) -> {
                 Log.w(TAG, "can't play " + f.getName() + " (" + what + "/" + extra + ")");
                 if (gen == generation) { reveal.run(); h.postDelayed(advance, 1000); }

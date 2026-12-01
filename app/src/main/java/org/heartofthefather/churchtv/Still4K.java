@@ -43,25 +43,19 @@ public final class Still4K {
         return new File(dir, photo.getName() + "." + photo.lastModified() + "." + W + "x" + H + ".mp4");
     }
 
-    /** Remove converted copies whose photo is gone or has changed. */
-    public static void cleanup(List<String> playlist, File mediaDir) {
-        if (dir == null) return;
-        java.util.Set<String> keep = new java.util.HashSet<>();
-        for (String n : playlist) keep.add(cacheFile(new File(mediaDir, n)).getName());
-        File[] files = dir.listFiles();
-        if (files != null) for (File f : files) if (!keep.contains(f.getName())) {
-            //noinspection ResultOfMethodCallIgnored
-            f.delete();
-        }
-    }
-
-    /** Converts every photo in the playlist that doesn't have a 4K video yet (in the background). */
-    public static void convertAll(final List<String> playlist, final File mediaDir) {
+    /** Makes 4K copies of the given photos (videos are skipped) and removes copies nobody needs. */
+    public static void convertAll(final List<File> files) {
         worker.execute(() -> {
-            cleanup(playlist, mediaDir);
-            for (String n : playlist) {
-                if (!"image".equals(Store.typeOf(n))) continue;
-                File photo = new File(mediaDir, n);
+            if (dir == null) return;
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            for (File f : files) keep.add(cacheFile(f).getName());
+            File[] existing = dir.listFiles();
+            if (existing != null) for (File f : existing) if (!keep.contains(f.getName())) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+            for (File photo : files) {
+                if (!"image".equals(Store.typeOf(photo.getName()))) continue;
                 if (photo.isFile() && videoFor(photo) == null) convert(photo);
             }
         });

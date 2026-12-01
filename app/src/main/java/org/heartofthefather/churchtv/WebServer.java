@@ -42,12 +42,17 @@ public final class WebServer {
         String displayInfo();
         void showTestPattern();
         void mediaChanged();
+        /** Link this TV to copy announcements from another TV (signs in there with its PIN). */
+        String syncLink(String ip, String pin);
+        void syncNow();
         String diagnostics();
         String versionName();
     }
 
     private static final String TAG = "ChurchTV.Web";
     public static final int PORT = 8080;
+    /** Only for desktop testing (several servers on one machine); null on the TV = all addresses. */
+    public static volatile String bindHost = null;
 
     private final Context ctx;
     private final Store store;
@@ -70,7 +75,7 @@ public final class WebServer {
                 try {
                     ServerSocket s = new ServerSocket();
                     s.setReuseAddress(true);
-                    s.bind(new java.net.InetSocketAddress(PORT));
+                    s.bind(bindHost == null ? new java.net.InetSocketAddress(PORT) : new java.net.InetSocketAddress(bindHost, PORT));
                     server = s;
                     while (running) {
                         final Socket client = s.accept();
@@ -234,6 +239,18 @@ public final class WebServer {
         boolean authed = local || store.validToken(cookie(headers, COOKIE));
         boolean publicPage = ("GET".equals(method) || "HEAD".equals(method)) && (path.equals("/") || path.equals("/index.html"));
         if (authRoutes(method, path, q, headers, in, out, authed)) return;
+        if (path.startsWith("/cue/")) {
+            drain(headers, in);
+            String key = q.get("key");
+            if (key == null || !java.security.MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8),
+                    store.cueKey().getBytes(StandardCharsets.UTF_8))) {
+                text(out, 403, "Wrong or missing cue key. Copy the link from the TV's control page.");
+                return;
+            }
+            String from = sock.getInetAddress() == null ? "?" : sock.getInetAddress().getHostAddress();
+            text(out, 200, store.runCue(path.substring(5), "Web link from " + from));
+            return;
+        }
         if (!authed && !publicPage) {
             drain(headers, in);
             send(out, 401, "application/json", "{\"auth\":\"required\"}".getBytes(StandardCharsets.UTF_8), -1, "");
@@ -247,6 +264,13 @@ public final class WebServer {
                 org.json.JSONObject st = store.stateJson(host.controlUrl(), host.autoStartReady());
                 try {
                     st.put("display", host.displayInfo());
+                    st.put("version", host.versionName());
+                    org.json.JSONArray sps = st.getJSONArray("specials");
+                    for (int i = 0; i < sps.length(); i++) {
+                        org.json.JSONObject it = sps.getJSONObject(i);
+                        String d = host.mediaDims(new File(store.specialDir(), it.getString("file")));
+                        if (d != null) it.put("dims", d);
+                    }
                     org.json.JSONArray items = st.getJSONArray("items");
                     for (int i = 0; i < items.length(); i++) {
                         org.json.JSONObject it = items.getJSONObject(i);
@@ -262,12 +286,83 @@ public final class WebServer {
                 return;
             }
             if (path.startsWith("/media/")) { media(out, path.substring(7), headers.get("range"), head); return; }
+            if (path.startsWith("/special/")) { media(out, store.specialDir(), path.substring(9), headers.get("range"), head); return; }
             text(out, 404, "Not found");
             return;
         }
         if (!"POST".equals(method)) { text(out, 405, "Method not allowed"); return; }
 
+        // A TV that copies another TV's announcements can't edit them itself.
+        boolean follower = !store.syncFrom().isEmpty();
+        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/move")
+                || path.startsWith("/api/special-upload") || path.startsWith("/api/special-delete") || path.startsWith("/api/special-update"))) {
+            drain(headers, in);
+            text(out, 409, "This TV copies its announcements from the TV at " + store.syncFrom() + ". Make changes there.");
+            return;
+        }
+
         switch (path) {
+            case "/api/special-upload": {
+                File dest = receive(q.get("name"), store.specialDir(), headers, in, out);
+                if (dest == null) return;
+                store.addSpecial(dest.getName(), q.get("title"));
+                host.mediaChanged();
+                ok(out);
+                return;
+            }
+            case "/api/special-update":
+                drain(headers, in);
+                store.updateSpecial(q.get("id"), q.get("title"), q.get("mode"), q.get("cue"));
+                ok(out);
+                return;
+            case "/api/special-delete":
+                drain(headers, in);
+                store.deleteSpecial(q.get("id"));
+                host.mediaChanged();
+                ok(out);
+                return;
+            case "/api/special-show":
+                drain(headers, in);
+                store.startSpecial(q.get("id"));
+                ok(out);
+                return;
+            case "/api/special-stop":
+                drain(headers, in);
+                store.stopSpecial();
+                ok(out);
+                return;
+            case "/api/cue-settings":
+                drain(headers, in);
+                if (q.containsKey("backCue")) store.setBackCue(q.get("backCue"));
+                if (q.containsKey("rosstalkFrom")) store.setRosstalkFrom(q.get("rosstalkFrom"));
+                ok(out);
+                return;
+            case "/api/cue-key":
+                drain(headers, in);
+                store.newCueKey();
+                ok(out);
+                return;
+            case "/api/device": {
+                drain(headers, in);
+                Boolean ls = q.containsKey("livestream") ? "1".equals(q.get("livestream")) : null;
+                store.updateDevice(q.get("name"), ls);
+                if (Boolean.TRUE.equals(ls)) host.checkLiveNow();
+                ok(out);
+                return;
+            }
+            case "/api/sync-link": {
+                drain(headers, in);
+                String msg = host.syncLink(q.get("ip"), q.get("pin"));
+                if (msg == null) ok(out); else text(out, 400, msg);
+                return;
+            }
+            case "/api/sync-off":
+                drain(headers, in);
+                store.setSync("", "");
+                store.setSyncStatus("");
+                ok(out);
+                return;
+            case "/api/sync-now": drain(headers, in); host.syncNow(); ok(out); return;
             case "/api/upload": upload(q.get("name"), headers, in, out); return;
             case "/api/delete":
                 drain(headers, in);
@@ -310,15 +405,23 @@ public final class WebServer {
     // ---------- uploads ----------
 
     private void upload(String rawName, Map<String, String> headers, InputStream in, OutputStream out) throws IOException {
+        File dest = receive(rawName, store.mediaDir(), headers, in, out);
+        if (dest == null) return;
+        store.added(dest.getName());
+        host.mediaChanged();
+        ok(out);
+    }
+
+    /** Saves an uploaded file into dir. Returns the file, or null after sending an error response. */
+    private File receive(String rawName, File dir, Map<String, String> headers, InputStream in, OutputStream out) throws IOException {
         String name = Store.sanitize(rawName);
         long len = parseLong(headers.get("content-length"), -1);
-        if (name == null) { drain(headers, in); text(out, 400, "Unsupported file type. Use MP4/MOV videos or JPG/PNG/HEIC images."); return; }
-        if (len <= 0) { text(out, 411, "Missing Content-Length"); return; }
-        File dir = store.mediaDir();
+        if (name == null) { drain(headers, in); text(out, 400, "Unsupported file type. Use MP4/MOV videos or JPG/PNG/HEIC images."); return null; }
+        if (len <= 0) { text(out, 411, "Missing Content-Length"); return null; }
         if (dir.getUsableSpace() < len + 200L * 1024 * 1024) {
             drain(headers, in);
             text(out, 507, "Not enough space on the TV for this file.");
-            return;
+            return null;
         }
         // Don't overwrite a different file with the same name.
         File dest = new File(dir, name);
@@ -346,18 +449,20 @@ public final class WebServer {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
             text(out, 500, "Upload was interrupted. Please try again.");
-            return;
+            return null;
         }
-        store.added(dest.getName());
-        host.mediaChanged();
-        ok(out);
+        return dest;
     }
 
     // ---------- media with Range support (needed for video playback) ----------
 
     private void media(OutputStream out, String rawName, String range, boolean head) throws IOException {
+        media(out, store.mediaDir(), rawName, range, head);
+    }
+
+    private void media(OutputStream out, File dir, String rawName, String range, boolean head) throws IOException {
         String name = Store.sanitize(rawName);
-        File f = name == null ? null : new File(store.mediaDir(), name);
+        File f = name == null ? null : new File(dir, name);
         if (f == null || !f.isFile()) { text(out, 404, "Not found"); return; }
         long size = f.length();
         long start = 0, end = size - 1;
