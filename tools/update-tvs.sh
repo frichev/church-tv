@@ -48,16 +48,36 @@ for TV in ${TVS}; do
   echo
   echo "=== ${TV} ==="
   "${ADB}" disconnect "${TV}:5555" >/dev/null 2>&1
-  "${ADB}" connect "${TV}:5555" >/dev/null 2>&1
+  # Is anything answering at that address at all? (A TV that's off or asleep doesn't.)
+  if ping -c 1 -W 2000 "${TV}" >/dev/null 2>&1 || ping -c 1 -W 2 "${TV}" >/dev/null 2>&1; then REACH=yes; else REACH=no; fi
+  CONNECT="$("${ADB}" connect "${TV}:5555" 2>&1 | tr -d '\r')"
   STATE=""
-  for i in $(seq 1 15); do
-    STATE="$("${ADB}" -s "${TV}:5555" get-state 2>/dev/null || true)"
-    [ "${STATE}" = "device" ] && break
-    [ "${i}" = "2" ] && echo "Waiting for the TV... (if it shows \"Allow USB debugging?\", tick Always allow and choose OK)"
-    sleep 2
-  done
+  case "${CONNECT}" in
+    *"connected to"*)
+      for i in $(seq 1 20); do
+        STATE="$("${ADB}" -s "${TV}:5555" get-state 2>&1 | tr -d '\r' || true)"
+        [ "${STATE}" = "device" ] && break
+        [ "${i}" = "2" ] && echo "Waiting for permission... The TV should be showing \"Allow USB debugging?\": tick \"Always allow from this computer\" and choose OK."
+        sleep 2
+      done ;;
+  esac
   if [ "${STATE}" != "device" ]; then
-    echo "Couldn't connect. Is the TV on, and is ADB Debugging ON in Developer Options?"
+    case "${CONNECT}${STATE}" in
+      *unauthorized*|*"connected to"*)
+        echo "Not allowed yet: the TV didn't approve this Mac. Make sure the TV is ON, run this again, and when the TV asks"
+        echo "\"Allow USB debugging?\", tick \"Always allow from this computer\" and choose OK." ;;
+      *refused*)
+        echo "The TV is on the network but ADB Debugging is OFF."
+        echo "On the TV: Settings -> My Fire TV -> Developer Options -> ADB Debugging -> ON. Then run this again." ;;
+      *)
+        if [ "${REACH}" = "no" ]; then
+          echo "No answer from ${TV}: the TV is probably off or asleep. Turn it on (from version 2.2 it can"
+          echo "stay reachable in standby) and run this again. Also check this Mac is on the church network."
+        else
+          echo "The TV answers but not for updates. Check ADB Debugging is ON in Developer Options, then run this again."
+        fi ;;
+    esac
+    echo "(details: ${CONNECT} ${STATE})"
     failed="${failed} ${TV}"; continue
   fi
   BEFORE="$("${ADB}" -s "${TV}:5555" shell dumpsys package "${PKG}" 2>/dev/null | tr -d '\r' | grep -m1 versionName | sed 's/.*versionName=//')"
