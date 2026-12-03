@@ -122,11 +122,20 @@ There are three ways to put an item on screen:
 
 ## Updating the app
 
-Run the Mac setup script again. It downloads and installs the newest version, and your announcements and settings are kept. Downloader with the same link works too.
+**Both TVs at once, from the Mac (recommended).** Once, open Terminal on the Mac and run:
 
----
+```bash
+mkdir -p ~/church-tv && curl -fsSL -o ~/church-tv/update-tvs.sh https://raw.githubusercontent.com/frichev/church-tv/main/tools/update-tvs.sh
+```
 
-### For developers
-- Plain Java Android app, no external libraries. Build with `./gradlew assembleRelease` (Android SDK 34) and copy `app/build/outputs/apk/release/app-release.apk` to `ChurchTV.apk`.
-- `keystore/churchtv.jks` signs the app. **Keep it**: Android only installs an update over the existing app when both are signed with the same key. It's committed on purpose; installing anything on the TV still requires the TV's ADB approval.
-- Live detection loads `https://www.youtube.com/@CHANNEL/live` once a minute and reads the current video's ID and its live flag (see `LiveChecker.java`).
+From then on, whenever there's a new version:
+
+```bash
+bash ~/church-tv/update-tvs.sh
+```
+
+It downloads the newest app and installs it on the Connections Room TV (192.168.1.154) and the Lobby TV (192.168.1.129), then brings Church TV back on screen and reports each TV's old and new version. Announcements, settings, PINs and colors are kept. To update just one TV, add its address, for example `bash ~/church-tv/update-tvs.sh 192.168.1.129`.
+
+Each TV needs **ADB Debugging** turned on (Settings → My Fire TV → Developer Options). The first time the Mac connects to a TV, the TV asks **"Allow USB debugging?"**: tick **Always allow from this computer** and choose **OK**. After that, updates never need anyone at the TVs.
+
+**Or, on each TV:** Downloader with the same link as the first install. Your announcements and settings are kept either way.
