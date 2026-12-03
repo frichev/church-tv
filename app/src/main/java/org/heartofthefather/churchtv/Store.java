@@ -231,6 +231,69 @@ public final class Store {
         return removed;
     }
 
+    /**
+     * Copies an announcement so it can play more than once in the loop. The copy is a new file
+     * ("Name (2).jpg", "Name (3).jpg", ...) placed right after the original. Returns the copy's
+     * name, or null if the original isn't in the playlist. Throws if the copy can't be written.
+     */
+    public String duplicate(String name) throws java.io.IOException {
+        File src;
+        String copyName;
+        File part;
+        synchronized (this) {
+            if (name == null || !playlist().contains(name)) return null;
+            src = new File(mediaDir, name);
+            if (!src.isFile()) return null;
+            if (mediaDir.getUsableSpace() < src.length() + 200L * 1024 * 1024)
+                throw new java.io.IOException("Not enough space on the TV to copy this file.");
+            copyName = copyNameFor(name);
+            part = new File(mediaDir, copyName + ".part");
+        }
+        // Copy outside the lock: a big video can take a while, and the TV keeps playing meanwhile.
+        try (java.io.FileInputStream fi = new java.io.FileInputStream(src);
+             java.io.FileOutputStream fo = new java.io.FileOutputStream(part)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = fi.read(buf)) > 0) fo.write(buf, 0, n);
+        } catch (java.io.IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            part.delete();
+            throw e;
+        }
+        synchronized (this) {
+            File dest = new File(mediaDir, copyName);
+            if (dest.exists()) { copyName = copyNameFor(name); dest = new File(mediaDir, copyName); }
+            if (!part.renameTo(dest)) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                throw new java.io.IOException("Couldn't save the copy.");
+            }
+            List<String> list = playlist();
+            list.remove(copyName);
+            int i = list.indexOf(name);
+            list.add(i < 0 ? list.size() : i + 1, copyName);
+            savePlaylist(list);
+            return copyName;
+        }
+    }
+
+    /** "Name.jpg" or "Name (2).jpg" becomes the first free "Name (N).jpg". */
+    private String copyNameFor(String name) {
+        int dot = name.lastIndexOf('.');
+        String ext = dot > 0 ? name.substring(dot) : "";
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) \\((\\d+)\\)$").matcher(base);
+        if (m.matches()) base = m.group(1);
+        for (int n = 2; ; n++) {
+            String suffix = " (" + n + ")";
+            String b = base;
+            if (b.length() + suffix.length() + ext.length() > 120) b = b.substring(0, Math.max(1, 120 - suffix.length() - ext.length()));
+            String c = b + suffix + ext;
+            File f = new File(mediaDir, c);
+            if (!f.exists() && !new File(mediaDir, c + ".part").exists()) return c;
+        }
+    }
+
     /** New order from drag-and-drop. Must contain exactly the current items, or nothing changes. */
     public synchronized boolean reorder(List<String> names) {
         List<String> cur = playlist();
