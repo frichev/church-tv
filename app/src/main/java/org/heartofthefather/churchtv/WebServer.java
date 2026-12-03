@@ -319,7 +319,9 @@ public final class WebServer {
             case "/api/special-upload": {
                 File dest = receive(q.get("name"), store.specialDir(), headers, in, out);
                 if (dest == null) return;
-                store.addSpecial(dest.getName(), q.get("title"));
+                // Same file name as an existing item = an updated version: keep its title, cue and links.
+                if (!store.hasSpecialFile(dest.getName())) store.addSpecial(dest.getName(), q.get("title"));
+                else store.specialFileReplaced();
                 host.mediaChanged();
                 ok(out);
                 return;
@@ -437,11 +439,9 @@ public final class WebServer {
             text(out, 507, "Not enough space on the TV for this file.");
             return null;
         }
-        // Don't overwrite a different file with the same name.
+        // Same name as an existing file = an updated version: it replaces the old file in place
+        // (same spot in the loop). The old file is only swapped out once the new one has fully arrived.
         File dest = new File(dir, name);
-        int dot = name.lastIndexOf('.');
-        String base = name.substring(0, dot), ext = name.substring(dot);
-        for (int i = 2; dest.exists(); i++) dest = new File(dir, base + " (" + i + ")" + ext);
 
         File part = new File(dir, dest.getName() + ".part");
         long remaining = len;

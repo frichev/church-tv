@@ -361,6 +361,27 @@ public final class Store {
         return id;
     }
 
+    public synchronized boolean hasSpecialFile(String file) {
+        for (JSONObject o : specials()) if (file.equals(o.optString("file"))) return true;
+        return false;
+    }
+
+    /** A special item's file was replaced by a newer version (lets the TV pick it up). */
+    public synchronized void specialFileReplaced() { playlistVersion++; }
+
+    /** Versions (source timestamps) of files copied from another TV, so same-name replacements are noticed. */
+    public synchronized String syncedVersion(String key) {
+        try { return new JSONObject(prefs.getString("syncVersions", "{}")).optString(key, ""); } catch (JSONException e) { return ""; }
+    }
+
+    public synchronized void setSyncedVersion(String key, String v) {
+        try {
+            JSONObject o = new JSONObject(prefs.getString("syncVersions", "{}"));
+            o.put(key, v);
+            prefs.edit().putString("syncVersions", o.toString()).apply();
+        } catch (JSONException ignored) { }
+    }
+
     public synchronized boolean updateSpecial(String id, String title, String mode, String cue) {
         List<JSONObject> list = specials();
         boolean found = false;

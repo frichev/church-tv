@@ -66,6 +66,7 @@ On any computer or phone on the building network, open **`http://<TV IP>:8080`**
 
 **PIN:** the first time anyone opens the control page, it asks them to **create a PIN** (4 to 8 digits), so do this yourself straight after installing. After that, each new computer or phone has to enter the PIN once and then stays signed in. You can change the PIN, or sign a device out, under **Security** at the bottom of the page. Changing the PIN signs out every other device. After 5 wrong PINs, sign-in is locked for 5 minutes. The TV itself never needs the PIN.
 
+- **Updating a graphic:** just upload the new version **with the same file name**. It replaces the old one in the same spot in the loop (no need to delete it first, and no need for new names like "women-1b.jpg"). The same works for countdown and signage items, which keep their cues and links.
 - **Announcements:** drag videos or images in. Use ↑ ↓ to reorder and **Delete** to remove. MP4 videos work best.
 - **Reorder** by dragging the ⠿ handle (mouse or finger; hold near the top or bottom edge to scroll), or with ↑ ↓.
 - **Mode** dropdown: **Automatic** (normal setting): announcements loop until the channel goes live, then the TV switches to the stream. It switches back when the stream ends.

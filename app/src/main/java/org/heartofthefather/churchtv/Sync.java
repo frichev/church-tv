@@ -90,8 +90,11 @@ public final class Sync {
                 order.add(name);
                 keep.add(name);
                 File f = new File(store.mediaDir(), name);
-                if (!f.isFile() || f.length() != it.optLong("size")) {
+                // Compare the other TV's timestamp too: a replaced file can keep its name (and even its size).
+                String ver = it.optLong("size") + "@" + it.optLong("v");
+                if (!f.isFile() || f.length() != it.optLong("size") || !ver.equals(store.syncedVersion("m:" + name))) {
                     download(base + "/media/" + enc(name), token, f);
+                    store.setSyncedVersion("m:" + name, ver);
                     changed = true;
                 }
             }
@@ -108,8 +111,10 @@ public final class Sync {
                 if (file == null) continue;
                 keepSp.add(file);
                 File f = new File(store.specialDir(), file);
-                if (!f.isFile() || f.length() != it.optLong("size")) {
+                String ver = it.optLong("size") + "@" + it.optLong("v");
+                if (!f.isFile() || f.length() != it.optLong("size") || !ver.equals(store.syncedVersion("s:" + file))) {
                     download(base + "/special/" + enc(file), token, f);
+                    store.setSyncedVersion("s:" + file, ver);
                     changed = true;
                 }
                 JSONObject o = new JSONObject();
