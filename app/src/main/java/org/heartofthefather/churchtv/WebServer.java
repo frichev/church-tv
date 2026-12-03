@@ -45,6 +45,10 @@ public final class WebServer {
         /** Link this TV to copy announcements from another TV (signs in there with its PIN). */
         String syncLink(String ip, String pin);
         void syncNow();
+        /** Re-apply "reachable while the TV is off". */
+        void powerSettingsChanged();
+        /** true = the TV's screen is on; false = standby. */
+        boolean screenOn();
         String diagnostics();
         String versionName();
     }
@@ -265,6 +269,7 @@ public final class WebServer {
                 try {
                     st.put("display", host.displayInfo());
                     st.put("version", host.versionName());
+                    st.put("screenOn", host.screenOn());
                     org.json.JSONArray sps = st.getJSONArray("specials");
                     for (int i = 0; i < sps.length(); i++) {
                         org.json.JSONObject it = sps.getJSONObject(i);
@@ -363,6 +368,7 @@ public final class WebServer {
                 Boolean ls = q.containsKey("livestream") ? "1".equals(q.get("livestream")) : null;
                 store.updateDevice(q.get("name"), ls);
                 if (Boolean.TRUE.equals(ls)) host.checkLiveNow();
+                if (q.containsKey("stayAwake")) { store.setStayAwake("1".equals(q.get("stayAwake"))); host.powerSettingsChanged(); }
                 ok(out);
                 return;
             }

@@ -103,6 +103,7 @@
       <span id="specialText" style="font-weight:600"></span>
       <button class="primary" id="bBack">Back to announcements</button>
     </div>
+    <div id="standby" style="display:none; margin-top:10px; font-weight:600">The TV is off (standby). Changes you make now will be on screen when it's turned on.</div>
     <div id="annOnly" class="muted" style="margin-top:8px; display:none">This TV shows announcements only (livestream switching is off in Settings).</div>
     <div id="liveOnly">
     <div class="muted" id="checkText" style="margin-top:8px"></div>
@@ -218,6 +219,11 @@
         </select>
       </div>
     </div>
+    <label for="devAwake">Reachable while the TV is off</label>
+    <select id="devAwake">
+      <option value="1">On: you can upload and change things while the TV is off (uses a little power in standby)</option>
+      <option value="0">Off: the TV fully sleeps; turn it on to make changes</option>
+    </select>
     <div class="row-actions"><button class="primary" id="bDevSave">Save</button></div>
 
     <h2 style="margin-top:20px">Copy announcements from another TV</h2>
@@ -440,7 +446,8 @@ function renderExtras(s) {
   $('syncText').textContent = follower ? (s.syncStatus || 'Copying from ' + s.syncFrom + '…') : '';
   $('syncWhen').textContent = s.syncTime ? 'Last checked ' + ago(s.syncTime) : '';
   $('syncRelink').style.display = follower && !s.syncLinked ? 'block' : 'none';
-  if (!devLoaded) { $('devName').value = s.tvName; $('devLive').value = ls ? '1' : '0'; devLoaded = true; }
+  if (!devLoaded) { $('devName').value = s.tvName; $('devLive').value = ls ? '1' : '0'; $('devAwake').value = s.stayAwake ? '1' : '0'; devLoaded = true; }
+  $('standby').style.display = s.screenOn === false ? 'block' : 'none';
   // cues
   var host = location.hostname;
   $('cueHelp').innerHTML = 'ProPresenter: add a Rosstalk device with address <code>' + esc(host) + '</code> and port <code>7788</code>, ' +
@@ -503,7 +510,7 @@ $('bNewKey').onclick = function () {
   post('/api/cue-key').then(function () { spKey = ''; toast('New key made. Copy the new links into Companion.'); refresh(); });
 };
 $('bDevSave').onclick = function () {
-  post('/api/device?name=' + encodeURIComponent($('devName').value) + '&livestream=' + $('devLive').value)
+  post('/api/device?name=' + encodeURIComponent($('devName').value) + '&livestream=' + $('devLive').value + '&stayAwake=' + $('devAwake').value)
     .then(function () { devLoaded = false; settingsLoaded = false; toast('Saved'); refresh(); }).catch(function (e) { toast(e.message); });
 };
 $('bSyncLink').onclick = function () {

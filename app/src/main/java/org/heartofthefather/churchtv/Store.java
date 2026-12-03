@@ -277,6 +277,10 @@ public final class Store {
     /** false = a pure announcement display (never checks YouTube, never switches to a stream). */
     public synchronized boolean livestreamEnabled() { return prefs.getBoolean("livestream", true); }
 
+    /** Keep the app (and Wi-Fi) awake while the TV is in standby, so the control page still works. */
+    public synchronized boolean stayAwake() { return prefs.getBoolean("stayAwake", true); }
+    public synchronized void setStayAwake(boolean on) { prefs.edit().putBoolean("stayAwake", on).apply(); }
+
     public void updateDevice(String name, Boolean livestream) {
         Listener l; String after;
         synchronized (this) {
@@ -662,6 +666,7 @@ public final class Store {
             o.put("items", items);
             o.put("freeBytes", mediaDir.getUsableSpace());
             o.put("tvName", tvName());
+            o.put("stayAwake", stayAwake());
             o.put("theme", theme());
             o.put("livestreamEnabled", livestreamEnabled());
             o.put("syncFrom", syncFrom());

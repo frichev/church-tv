@@ -78,6 +78,10 @@ For privacy, the TV never shows the control page address on screen. If you forge
 
 ---
 
+## Making changes while the TV is off
+
+With **This TV → Reachable while the TV is off** set to **On** (the default), the app keeps the TV's processor and Wi-Fi awake in standby, so you can open the control page and upload without turning the TV on. The top of the page then says the TV is off, and your changes are on screen when it's turned on. This uses a little extra power in standby. If Fire OS shuts the TV down more completely than this allows, the control page won't load while it's off. The Diagnostics log shows "TV went to standby" and "TV turned on" entries to help check. Unplugging the TV or a power cut always turns everything off.
+
 ## Colors
 
 Click **Edit colors** at the top of the control page. Each section gets a color box in its top-right corner, and there are boxes for the page background and for buttons and highlights. Text switches between light and dark automatically. Click **Done editing colors** when you're finished. Colors are saved on that TV, so every computer and phone sees them, and each TV can have its own colors. **Reset all colors** goes back to the originals.

@@ -38,8 +38,15 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
     private final Handler main = new Handler(Looper.getMainLooper());
     private int notLiveStreak = 0;
 
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            Diag.log("TV went to standby" + (store.stayAwake() ? " (staying reachable for the control page)" : ""));
+        }
+    };
+
     private final BroadcastReceiver screenOn = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
+            Diag.log("TV turned on");
             // TV woke from standby: wait a moment for the Fire TV home screen, then take over.
             main.postDelayed(() -> bringToFront("screen on"), 2500);
             main.postDelayed(() -> bringToFront("screen on (retry)"), 8000);
@@ -63,6 +70,8 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
         web = new WebServer(this, store, this);
         web.start();
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        powerSettingsChanged();
         scheduler = Executors.newSingleThreadScheduledExecutor();
         scheduler.scheduleWithFixedDelay(this::runCheck, 2, CHECK_EVERY_SECONDS, TimeUnit.SECONDS);
         // Copying from another TV runs on its own thread so big downloads never delay live checks.
@@ -85,6 +94,49 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
         return msg;
     }
 
+    // ---------- reachable while the TV is off ----------
+
+    private PowerManager.WakeLock cpuLock;
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
+
+    /** Hold (or drop) a CPU + Wi-Fi lock so the app keeps answering while the screen is off. */
+    @Override public synchronized void powerSettingsChanged() {
+        if (store.stayAwake()) {
+            try {
+                if (cpuLock == null) {
+                    PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                    cpuLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ChurchTV:reachable");
+                    cpuLock.setReferenceCounted(false);
+                }
+                if (!cpuLock.isHeld()) cpuLock.acquire();
+                if (wifiLock == null) {
+                    android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                    if (wm != null) {
+                        wifiLock = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ChurchTV:reachable");
+                        wifiLock.setReferenceCounted(false);
+                    }
+                }
+                if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
+                Diag.log("Staying reachable while the TV is off: on");
+            } catch (Throwable t) {
+                Diag.log("Couldn't keep the TV reachable in standby: " + t);
+            }
+        } else {
+            releaseAwake();
+            Diag.log("Staying reachable while the TV is off: off");
+        }
+    }
+
+    private synchronized void releaseAwake() {
+        try { if (cpuLock != null && cpuLock.isHeld()) cpuLock.release(); } catch (Throwable ignored) { }
+        try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Throwable ignored) { }
+    }
+
+    @Override public boolean screenOn() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm == null || pm.isInteractive();
+    }
+
     @Override public void syncNow() {
         if (syncExec != null && !syncExec.isShutdown()) syncExec.execute(this::runSync);
     }
@@ -93,6 +145,8 @@ public class TvService extends Service implements WebServer.Host, Store.Listener
 
     @Override public void onDestroy() {
         try { unregisterReceiver(screenOn); } catch (Exception ignored) { }
+        try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
+        releaseAwake();
         if (scheduler != null) scheduler.shutdownNow();
         if (syncExec != null) syncExec.shutdownNow();
         if (rosstalk != null) rosstalk.stop();
