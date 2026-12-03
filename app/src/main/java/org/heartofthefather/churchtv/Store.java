@@ -254,7 +254,8 @@ public final class Store {
             while (it.hasNext()) {
                 String k = it.next();
                 String v = in.optString(k);
-                if (k.matches("page|accent|sec[A-Za-z]{2,20}") && v.matches("#[0-9a-fA-F]{6}")) clean.put(k, v);
+                if (k.matches("page|accent|barAll|panelAll|sec[A-Za-z]{2,24}") && v.matches("#[0-9a-fA-F]{6}")) clean.put(k, v);
+                else if (k.matches("opt(Bars|Cols|Corners|Size)") && v.matches("[a-z0-9]{1,12}")) clean.put(k, v);
             }
         } catch (JSONException ignored) { }
         prefs.edit().putString("theme", clean.toString()).apply();

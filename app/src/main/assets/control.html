@@ -77,6 +77,27 @@
   #itemMenu button { display:block; width:100%; text-align:left; border:0; border-top:1px solid var(--line); border-radius:0; padding:12px 16px; background:none; }
   #itemMenu button:first-child { border-top:0; }
   #itemMenu button.danger { color:var(--live); }
+  /* ---- look options: title bars, columns, corners, text size ---- */
+  body.bars-on .card > h2.bar { margin:-16px -16px 14px; padding:14px 16px; border-radius:11px 11px 0 0;
+    font-size:21px; font-weight:800; letter-spacing:.01em; background:var(--bar, #ffc845); color:var(--bar-text, #1b1f27); }
+  body.square .card, body.square #itemMenu { border-radius:3px; }
+  body.square.bars-on .card > h2.bar { border-radius:2px 2px 0 0; }
+  body.square button, body.square input, body.square select, body.square .pill { border-radius:4px; }
+  body.text-large { font-size:18px; }
+  body.text-large .muted, body.text-large label { font-size:16px; }
+  body.text-large.bars-on .card > h2.bar { font-size:24px; }
+  @media (min-width: 1100px) {
+    body.cols-2 main { max-width:1500px; }
+    body.cols-2 #app { columns:2; column-gap:18px; }
+    body.cols-2 #app > .card:not(#themeBar) { break-inside:avoid; display:inline-block; width:100%; }
+    body.cols-2 #themeBar { column-span:all; }
+  }
+  body.editing-colors.bars-on .card { padding-top:16px; }
+  body.editing-colors.bars-on .card > h2.bar { padding-right:250px; }
+  .colorTag input { width:30px; height:24px; }
+  .lookRow { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin-top:12px; }
+  .lookRow label { margin:0; display:flex; align-items:center; gap:8px; color:var(--text); }
+  .lookRow select { width:auto; padding:6px 8px; }
   #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1b1f27; color:#fff; padding:10px 16px; border-radius:8px; display:none; max-width:90vw; }
 </style>
 </head>
@@ -84,7 +105,7 @@
 <main>
   <div class="header">
     <h1><span id="tvName">Church TV</span> <span id="ver" class="muted" style="font-size:15px;font-weight:500"></span></h1>
-    <button class="small" id="bColors" style="display:none">Edit colors</button>
+    <button class="small" id="bColors" style="display:none">Edit look</button>
   </div>
 
   <section class="card" id="gate" style="display:none; max-width:420px">
@@ -99,16 +120,38 @@
   <div id="app" style="display:none">
 
   <section class="card" id="themeBar">
-    <h2>Edit colors</h2>
-    <div class="muted">Pick a color for each section using the box in its top-right corner. Text switches between light and dark automatically so it stays readable. Colors are saved on this TV, so every computer and phone sees them. Click <b>Done editing colors</b> at the top when you're finished.</div>
-    <div class="row-actions" style="align-items:center">
-      <label style="margin:0; display:flex; align-items:center; gap:8px">Page background <input type="color" id="colPage"></label>
-      <label style="margin:0; display:flex; align-items:center; gap:8px">Buttons &amp; highlights <input type="color" id="colAccent"></label>
-      <button class="small danger" id="bColorsReset">Reset all colors</button>
+    <h2 class="bar">Edit look</h2>
+    <div class="muted">Start from a color scheme, then fine-tune. Each section also has <b>Bar</b> and <b>Panel</b> color boxes in its top-right corner. Text switches between light and dark automatically. The look is saved on this TV, so every computer and phone sees it. Click <b>Done editing</b> at the top when you're finished.</div>
+    <div class="lookRow">
+      <label>Color scheme
+        <select id="lookPreset">
+          <option value="">Choose a scheme…</option>
+          <option value="church">Church Yellow</option>
+          <option value="ocean">Ocean Blue</option>
+          <option value="forest">Forest Green</option>
+          <option value="sunset">Sunset</option>
+          <option value="light">Light &amp; Bright</option>
+          <option value="classic">Classic (no title bars)</option>
+        </select>
+      </label>
     </div>
+    <div class="lookRow">
+      <label>Page background <input type="color" id="colPage"></label>
+      <label>All panels <input type="color" id="colPanel"></label>
+      <label>All title bars <input type="color" id="colBar"></label>
+      <label>Buttons &amp; highlights <input type="color" id="colAccent"></label>
+    </div>
+    <div class="lookRow">
+      <label>Title bars <select id="optBars"><option value="on">On</option><option value="off">Off</option></select></label>
+      <label>Layout <select id="optCols"><option value="1">One column</option><option value="2">Two columns (wide screens)</option></select></label>
+      <label>Corners <select id="optCorners"><option value="round">Rounded</option><option value="square">Square</option></select></label>
+      <label>Text size <select id="optSize"><option value="normal">Normal</option><option value="large">Large</option></select></label>
+    </div>
+    <div class="row-actions"><button class="small danger" id="bColorsReset">Reset to the original look</button></div>
   </section>
 
   <section class="card" id="secStatus">
+    <h2 class="bar">Now showing</h2>
     <div class="status">
       <span id="modePill" class="pill"><span class="dot"></span><span id="modeText">…</span></span>
       <span id="modeHow" class="muted"></span>
@@ -137,7 +180,7 @@
   </section>
 
   <section class="card" id="secAnn">
-    <h2>Announcements</h2>
+    <h2 class="bar">Announcements</h2>
     <div id="followNote" class="muted" style="display:none; margin-bottom:10px"></div>
     <div id="drop">Drop videos or images here, or <u>click to choose files</u><br>
       <span class="muted">Videos and photos straight from a phone are fine (MP4, MOV, JPG, PNG, HEIC)</span></div>
@@ -148,7 +191,7 @@
   </section>
 
   <section class="card" id="secSettings">
-    <h2>Settings</h2>
+    <h2 class="bar">Settings</h2>
     <div id="loopFollowNote" class="muted" style="display:none">Loop settings are copied from the other TV.</div>
     <div class="grid2">
       <div>
@@ -190,7 +233,7 @@
   </section>
 
   <section class="card" id="secSpecial">
-    <h2>Countdown &amp; special signage</h2>
+    <h2 class="bar">Countdown &amp; special signage</h2>
     <div class="muted">Items here never play in the announcement loop. Put one on screen with <b>Show now</b>, or from ProPresenter (Rosstalk) or Companion (web link). <b>Play once</b> items (like the countdown) go back to normal when they finish. <b>Stay on screen</b> items (like sale signage) stay until you click <b>Back to announcements</b> or send the "back" cue.</div>
     <div id="dropSp" style="margin-top:12px">Drop a countdown video or signage graphic here, or <u>click to choose a file</u></div>
     <input id="fileSp" type="file" accept="video/*,image/*,.heic,.heif" style="display:none">
@@ -219,7 +262,7 @@
   </section>
 
   <section class="card" id="secTv">
-    <h2>This TV</h2>
+    <h2 class="bar">This TV</h2>
     <div class="grid2">
       <div>
         <label for="devName">Name (shown at the top of this page)</label>
@@ -271,7 +314,7 @@
   </section>
 
   <section class="card" id="secSecurity">
-    <h2>Security</h2>
+    <h2 class="bar">Security</h2>
     <div class="grid2">
       <div>
         <label for="cp0">Current PIN</label>
@@ -290,7 +333,7 @@
   </section>
 
   <section class="card" id="secQuality">
-    <h2>Picture quality check</h2>
+    <h2 class="bar">Picture quality check</h2>
     <div class="muted">Shows a sharpness test on the TV for 30 seconds. Stand close to the screen: if the <b>top half</b> shows fine stripes (like the bottom half, only finer), the TV is showing true 4K. If the top half looks like flat grey, pictures are being reduced to 1080p.</div>
     <div class="row-actions">
       <button id="bPattern">Show 4K test pattern</button>
@@ -408,7 +451,7 @@ function render() {
     if (it.dims) {
       var wh = it.dims.split('x').map(Number), big = Math.max(wh[0], wh[1]), small = Math.min(wh[0], wh[1]);
       var q = document.createElement('span');
-      q.style.cssText = 'margin-left:8px;padding:1px 6px;border-radius:4px;font-size:12px;font-weight:600;';
+      q.style.cssText = 'white-space:nowrap;display:inline-block;margin-left:8px;padding:1px 6px;border-radius:4px;font-size:12px;font-weight:600;';
       if (big >= 3840 && small >= 2160) { q.textContent = '4K'; q.style.background = 'var(--ok)'; q.style.color = '#fff'; }
       else if (big >= 1920 && small >= 1080) { q.textContent = 'HD — below 4K'; q.style.border = '1px solid var(--warn)'; q.style.color = 'var(--warn)'; }
       else { q.textContent = 'Low resolution'; q.style.border = '1px solid var(--live)'; q.style.color = 'var(--live)'; }
@@ -666,15 +709,25 @@ function endDrag(e) {
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
-// ---- colors (saved on the TV) ----
-var SECS = { secStatus: 'Status', secAnn: 'Announcements', secSettings: 'Settings', secSpecial: 'Countdown & signage',
+// ---- look: colors, title bars, layout (saved on the TV) ----
+var SECS = { secStatus: 'Now showing', secAnn: 'Announcements', secSettings: 'Settings', secSpecial: 'Countdown & signage',
              secTv: 'This TV', secSecurity: 'Security', secQuality: 'Picture quality' };
+var PRESETS = {
+  church:  { page: '#0b0f17', panelAll: '#181c24', barAll: '#ffc845', accent: '#ffc845' },
+  ocean:   { page: '#08131f', panelAll: '#0f2236', barAll: '#38bdf8', accent: '#38bdf8' },
+  forest:  { page: '#0b150f', panelAll: '#132419', barAll: '#86efac', accent: '#22c55e' },
+  sunset:  { page: '#170d12', panelAll: '#241419', barAll: '#fb923c', accent: '#f97316' },
+  light:   { page: '#eef2f7', panelAll: '#ffffff', barAll: '#2f5bd3', accent: '#2f5bd3' },
+  classic: { optBars: 'off' }
+};
+var DEFAULT_BAR = '#ffc845';
 var theme = {}, themeKey = null, editingColors = false, themeSaveTimer = null;
 function lum(hex) {
   var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
-function setVars(el, color) {
+function inkFor(hex) { return lum(hex) < 0.4 ? '#f2f4f7' : '#1b1f27'; }
+function setPanel(el, color) {
   var props = ['--card', '--text', '--muted', '--line', '--bg'];
   if (!color) { props.forEach(function (p) { el.style.removeProperty(p); }); el.style.removeProperty('background'); el.style.removeProperty('color'); return; }
   var dark = lum(color) < 0.4;
@@ -687,14 +740,24 @@ function setVars(el, color) {
   el.style.color = dark ? '#f2f4f7' : '#1b1f27';
 }
 function applyTheme() {
-  Object.keys(SECS).forEach(function (id) { if ($(id)) setVars($(id), theme[id]); });
+  var b = document.body;
+  b.classList.toggle('bars-on', theme.optBars !== 'off');
+  b.classList.toggle('cols-2', theme.optCols === '2');
+  b.classList.toggle('square', theme.optCorners === 'square');
+  b.classList.toggle('text-large', theme.optSize === 'large');
+  ['themeBar'].concat(Object.keys(SECS)).forEach(function (id) {
+    var el = $(id); if (!el) return;
+    setPanel(el, id === 'themeBar' ? theme.panelAll : (theme[id] || theme.panelAll));
+    var bar = (id === 'themeBar' ? null : theme[id + 'Bar']) || theme.barAll || DEFAULT_BAR;
+    el.style.setProperty('--bar', bar);
+    el.style.setProperty('--bar-text', inkFor(bar));
+  });
   var hdr = document.querySelector('.header');
   if (theme.page) {
-    document.body.style.background = theme.page;
-    var dk = lum(theme.page) < 0.4;
-    hdr.style.color = dk ? '#f2f4f7' : '#1b1f27';
-    hdr.style.setProperty('--muted', dk ? 'rgba(242,244,247,.75)' : 'rgba(27,31,39,.68)');
-  } else { document.body.style.removeProperty('background'); hdr.style.removeProperty('color'); hdr.style.removeProperty('--muted'); }
+    b.style.background = theme.page;
+    hdr.style.color = inkFor(theme.page);
+    hdr.style.setProperty('--muted', lum(theme.page) < 0.4 ? 'rgba(242,244,247,.75)' : 'rgba(27,31,39,.68)');
+  } else { b.style.removeProperty('background'); hdr.style.removeProperty('color'); hdr.style.removeProperty('--muted'); }
   if (theme.accent) {
     document.documentElement.style.setProperty('--accent', theme.accent);
     document.documentElement.style.setProperty('--accent-text', lum(theme.accent) < 0.45 ? '#ffffff' : '#111111');
@@ -704,11 +767,21 @@ function toHex(rgb) {
   var m = (rgb || '').match(/\d+/g); if (!m) return '#ffffff';
   return '#' + m.slice(0, 3).map(function (v) { return ('0' + (+v).toString(16)).slice(-2); }).join('');
 }
-function fillColorInputs() {
-  Object.keys(SECS).forEach(function (id) { var i = $(id) && $(id).querySelector('.colorTag input'); if (i) i.value = theme[id] || toHex(getComputedStyle($(id)).backgroundColor); });
+function fillLookInputs() {
+  Object.keys(SECS).forEach(function (id) {
+    var tag = $(id) && $(id).querySelector('.colorTag'); if (!tag) return;
+    tag.querySelector('.cBar').value = theme[id + 'Bar'] || theme.barAll || DEFAULT_BAR;
+    tag.querySelector('.cPanel').value = theme[id] || theme.panelAll || toHex(getComputedStyle($(id)).backgroundColor);
+  });
   $('colPage').value = theme.page || toHex(getComputedStyle(document.body).backgroundColor);
+  $('colPanel').value = theme.panelAll || toHex(getComputedStyle($('secAnn')).backgroundColor);
+  $('colBar').value = theme.barAll || DEFAULT_BAR;
   var acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
   $('colAccent').value = theme.accent || (/^#[0-9a-f]{6}$/i.test(acc) ? acc : '#2f5bd3');
+  $('optBars').value = theme.optBars === 'off' ? 'off' : 'on';
+  $('optCols').value = theme.optCols === '2' ? '2' : '1';
+  $('optCorners').value = theme.optCorners === 'square' ? 'square' : 'round';
+  $('optSize').value = theme.optSize === 'large' ? 'large' : 'normal';
 }
 function saveTheme(now) {
   clearTimeout(themeSaveTimer);
@@ -717,25 +790,45 @@ function saveTheme(now) {
   };
   if (now) go(); else themeSaveTimer = setTimeout(go, 600);
 }
+function changed() { applyTheme(); saveTheme(); }
 Object.keys(SECS).forEach(function (id) {
-  var tag = document.createElement('label'); tag.className = 'colorTag';
-  tag.innerHTML = '<span></span><input type="color">';
-  tag.firstChild.textContent = SECS[id] + ' color';
-  tag.lastChild.oninput = function () { theme[id] = tag.lastChild.value; applyTheme(); saveTheme(); };
+  var tag = document.createElement('div'); tag.className = 'colorTag';
+  tag.innerHTML = '<label style="margin:0;display:flex;align-items:center;gap:4px;color:inherit">Bar <input type="color" class="cBar"></label>' +
+                  '<label style="margin:0;display:flex;align-items:center;gap:4px;color:inherit">Panel <input type="color" class="cPanel"></label>';
+  tag.querySelector('.cBar').oninput = function () { theme[id + 'Bar'] = this.value; changed(); };
+  tag.querySelector('.cPanel').oninput = function () { theme[id] = this.value; changed(); };
   if ($(id)) $(id).appendChild(tag);
 });
-$('colPage').oninput = function () { theme.page = $('colPage').value; applyTheme(); saveTheme(); };
-$('colAccent').oninput = function () { theme.accent = $('colAccent').value; applyTheme(); saveTheme(); };
+$('colPage').oninput = function () { theme.page = this.value; changed(); };
+$('colAccent').oninput = function () { theme.accent = this.value; changed(); };
+$('colBar').oninput = function () {   // "all title bars" also clears per-section bar colors
+  theme.barAll = this.value; Object.keys(SECS).forEach(function (id) { delete theme[id + 'Bar']; }); changed(); fillLookInputs();
+};
+$('colPanel').oninput = function () {
+  theme.panelAll = this.value; Object.keys(SECS).forEach(function (id) { delete theme[id]; }); changed(); fillLookInputs();
+};
+['optBars', 'optCols', 'optCorners', 'optSize'].forEach(function (k) {
+  $(k).onchange = function () { theme[k] = this.value; changed(); };
+});
+$('lookPreset').onchange = function () {
+  var p = PRESETS[this.value]; if (!p) return;
+  var keep = { optCols: theme.optCols, optCorners: theme.optCorners, optSize: theme.optSize };
+  theme = {};
+  Object.keys(keep).forEach(function (k) { if (keep[k]) theme[k] = keep[k]; });
+  Object.keys(p).forEach(function (k) { theme[k] = p[k]; });
+  this.value = '';
+  changed(); fillLookInputs(); toast('Scheme applied');
+};
 $('bColorsReset').onclick = function () {
-  if (!confirm('Go back to the original colors?')) return;
-  theme = {}; applyTheme(); fillColorInputs(); saveTheme(true); toast('Colors reset');
+  if (!confirm('Go back to the original look?')) return;
+  theme = {}; applyTheme(); fillLookInputs(); saveTheme(true); toast('Look reset');
 };
 $('bColors').onclick = function () {
   editingColors = !editingColors;
   document.body.classList.toggle('editing-colors', editingColors);
-  $('bColors').textContent = editingColors ? 'Done editing colors' : 'Edit colors';
+  $('bColors').textContent = editingColors ? 'Done editing' : 'Edit look';
   $('bColors').classList.toggle('primary', editingColors);
-  if (editingColors) { fillColorInputs(); window.scrollTo(0, 0); } else { saveTheme(true); toast('Colors saved'); }
+  if (editingColors) { fillLookInputs(); window.scrollTo(0, 0); } else { saveTheme(true); toast('Look saved'); }
 };
 function syncTheme(s) {
   $('bColors').style.display = '';
@@ -744,6 +837,7 @@ function syncTheme(s) {
   if (k === themeKey) return;
   themeKey = k; theme = s.theme || {}; applyTheme();
 }
+applyTheme();   // title bars show right away, before the first update from the TV
 
 function refresh() {
   return fetch('/api/state', { cache: 'no-store' }).then(function (r) {
