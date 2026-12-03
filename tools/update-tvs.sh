@@ -69,6 +69,18 @@ for TV in ${TVS}; do
       *refused*)
         echo "The TV is on the network but ADB Debugging is OFF."
         echo "On the TV: Settings -> My Fire TV -> Developer Options -> ADB Debugging -> ON. Then run this again." ;;
+      *"No route to host"*)
+        # The TV answers ping, so it's on. Can this Terminal reach its control page (port 8080)?
+        if curl -s -o /dev/null -m 5 "http://${TV}:8080/"; then
+          echo "The TV is on and this Mac can reach its control page, but the TV refuses update"
+          echo "connections (port 5555) even with ADB Debugging on. Use Downloader on the TV for now,"
+          echo "and send Claude this output: there are other ways to update without visiting the TVs."
+        else
+          echo "macOS is blocking Terminal from devices on the local network (ping works, other connections don't)."
+          echo "Fix: System Settings -> Privacy & Security -> Local Network -> turn ON \"Terminal\"."
+          echo "Then quit Terminal completely (Terminal menu -> Quit Terminal) and double-click the icon again."
+          echo "If Terminal isn't in that list, restart the Mac once and try again: macOS should then ask to allow it."
+        fi ;;
       *)
         if [ "${REACH}" = "no" ]; then
           echo "No answer from ${TV}: the TV is probably off or asleep. Turn it on (from version 2.2 it can"
