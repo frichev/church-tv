@@ -181,6 +181,11 @@ public class MainActivity extends Activity {
             main.post(() -> { if (announcements != null) announcements.setActive(on); });
         }
 
+        /** The TV page's notes about livestream playback, for the Diagnostics log. */
+        @JavascriptInterface public void log(String message) {
+            if (message != null) Diag.log(message.length() > 300 ? message.substring(0, 300) : message);
+        }
+
         @JavascriptInterface public void openYouTube(final String videoId) {
             main.post(() -> openInYouTubeApp(videoId));
         }

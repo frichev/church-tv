@@ -154,22 +154,32 @@
     if (!$('ytp')) { var d = document.createElement('div'); d.id = 'ytp'; $('live').appendChild(d); }
   }
 
-  function handOff(id) {
+  function tvlog(m) { try { if (window.ChurchTV && window.ChurchTV.log) window.ChurchTV.log('Livestream: ' + m); } catch (e) {} }
+  var YT_ERRORS = { 2: 'bad video id', 5: 'the TV\u2019s player can\u2019t play this stream', 100: 'video not found or private',
+                    101: 'the channel doesn\u2019t allow playing it in other apps', 150: 'the channel doesn\u2019t allow playing it in other apps',
+                    152: 'YouTube player setup error', 153: 'YouTube player setup error' };
+  var handedOff = {};
+
+  function handOff(id, why) {
+    if (!handedOff[id]) { handedOff[id] = true; tvlog('opening it in the YouTube app (' + why + ')'); }
     stopLive();
     $('handoff').style.display = 'flex';
     if (!paused && window.ChurchTV) window.ChurchTV.openYouTube(id);
   }
 
   function playLive(id) {
-    if (state.playback === 'youtubeapp' || embedFailed[id]) return handOff(id);
+    if (state.playback === 'youtubeapp') return handOff(id, 'the setting "Play the livestream" is "In the YouTube app"');
+    if (embedFailed[id]) return handOff(id, embedFailed[id]);
     $('handoff').style.display = 'none';
     $('live').style.display = 'block';
     if (yt && ytId === id) return;
     stopLive();
     $('live').style.display = 'block';
     ytId = id;
-    var started = Date.now();
+    var started = Date.now(), everPlayed = false, apiLoaded = false;
+    tvlog('starting video ' + id + ' inside Church TV');
     loadYtApi(function () {
+      apiLoaded = true;
       if (ytId !== id) return;
       yt = new YT.Player('ytp', {
         videoId: id,
@@ -177,18 +187,30 @@
                       iv_load_policy: 3, disablekb: 1, fs: 0, origin: location.origin },
         events: {
           onReady: function (e) { try { e.target.unMute(); e.target.setVolume(100); e.target.playVideo(); } catch (x) {} },
-          onError: function (e) { console.log('YT error ' + e.data); embedFailed[id] = true; apply(); },
-          onStateChange: function (e) { if (e.data === 0) post('/api/check'); }
+          onError: function (e) {
+            if (everPlayed) { tvlog('player error ' + e.data + ' after it was playing; retrying inside Church TV'); return; }
+            embedFailed[id] = 'player error ' + e.data + ': ' + (YT_ERRORS[e.data] || 'unknown');
+            apply();
+          },
+          onStateChange: function (e) {
+            if (e.data === 1 && !everPlayed) { everPlayed = true; tvlog('playing inside Church TV after ' + Math.round((Date.now() - started) / 1000) + ' s'); }
+            if (e.data === 0) post('/api/check');
+          }
         }
       });
     });
-    // Safety net: if the embedded player hasn't started after a while, use the YouTube app instead.
+    // Safety net: only if the stream never starts inside Church TV (a stream that has just gone live can
+    // take a minute or more), fall back to the YouTube app. A stream that has played is never handed off.
     ytWatch = setInterval(function () {
-      if (paused || ytId !== id) return;
+      if (paused || ytId !== id || everPlayed) return;
       var st = -1; try { st = yt && yt.getPlayerState ? yt.getPlayerState() : -1; } catch (x) {}
-      if (st === 1) { started = Date.now(); return; }
+      if (st === 1) { everPlayed = true; return; }
       if (st !== 3 && yt && yt.playVideo) { try { yt.playVideo(); } catch (x) {} }
-      if (Date.now() - started > 45000) { embedFailed[id] = true; apply(); }
+      if (Date.now() - started > 120000) {
+        embedFailed[id] = !apiLoaded ? 'couldn\u2019t load YouTube\u2019s player within 2 minutes'
+                                     : 'it didn\u2019t start playing within 2 minutes (player state ' + st + ')';
+        apply();
+      }
     }, 5000);
   }
 
