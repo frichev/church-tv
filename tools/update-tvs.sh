@@ -70,16 +70,15 @@ for TV in ${TVS}; do
         echo "The TV is on the network but ADB Debugging is OFF."
         echo "On the TV: Settings -> My Fire TV -> Developer Options -> ADB Debugging -> ON. Then run this again." ;;
       *"No route to host"*)
-        # The TV answers ping, so it's on. Can this Terminal reach its control page (port 8080)?
-        if curl -s -o /dev/null -m 5 "http://${TV}:8080/"; then
-          echo "The TV is on and this Mac can reach its control page, but the TV refuses update"
-          echo "connections (port 5555) even with ADB Debugging on. Use Downloader on the TV for now,"
-          echo "and send Claude this output: there are other ways to update without visiting the TVs."
-        else
-          echo "macOS is blocking Terminal from devices on the local network (ping works, other connections don't)."
-          echo "Fix: System Settings -> Privacy & Security -> Local Network -> turn ON \"Terminal\"."
+        # adb says "no route", but can Apple's own tools reach the TV's update port? Then macOS is
+        # blocking adb itself (Local Network privacy), not the network or the TV.
+        if nc -z -G 3 "${TV}" 5555 >/dev/null 2>&1 || nc -z -w 3 "${TV}" 5555 >/dev/null 2>&1; then
+          echo "The TV is ready for updates, but macOS is blocking the update tool (adb) from the local network."
+          echo "Fix: System Settings -> Privacy & Security -> Local Network: turn ON \"Terminal\" (and \"adb\" if listed)."
           echo "Then quit Terminal completely (Terminal menu -> Quit Terminal) and double-click the icon again."
-          echo "If Terminal isn't in that list, restart the Mac once and try again: macOS should then ask to allow it."
+          echo "If neither is listed, restart the Mac once and try again; macOS should then ask to allow it."
+        else
+          echo "This Mac can't reach the TV's update port (5555). Check the TV is on and ADB Debugging is ON."
         fi ;;
       *)
         if [ "${REACH}" = "no" ]; then
