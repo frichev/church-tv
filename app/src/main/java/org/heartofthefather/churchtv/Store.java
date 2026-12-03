@@ -231,6 +231,35 @@ public final class Store {
         return removed;
     }
 
+    /** New order from drag-and-drop. Must contain exactly the current items, or nothing changes. */
+    public synchronized boolean reorder(List<String> names) {
+        List<String> cur = playlist();
+        if (names.size() != cur.size() || !new java.util.HashSet<>(names).equals(new java.util.HashSet<>(cur))) return false;
+        savePlaylist(new ArrayList<>(names));
+        return true;
+    }
+
+    // ---------- control-page colors (per TV) ----------
+
+    public synchronized JSONObject theme() {
+        try { return new JSONObject(prefs.getString("theme", "{}")); } catch (JSONException e) { return new JSONObject(); }
+    }
+
+    /** Keeps only known keys with #rrggbb values. */
+    public synchronized void setTheme(String json) {
+        JSONObject clean = new JSONObject();
+        try {
+            JSONObject in = new JSONObject(json);
+            java.util.Iterator<String> it = in.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                String v = in.optString(k);
+                if (k.matches("page|accent|sec[A-Za-z]{2,20}") && v.matches("#[0-9a-fA-F]{6}")) clean.put(k, v);
+            }
+        } catch (JSONException ignored) { }
+        prefs.edit().putString("theme", clean.toString()).apply();
+    }
+
     public synchronized void move(String name, int delta) {
         List<String> list = playlist();
         int i = list.indexOf(name);
@@ -612,6 +641,7 @@ public final class Store {
             o.put("items", items);
             o.put("freeBytes", mediaDir.getUsableSpace());
             o.put("tvName", tvName());
+            o.put("theme", theme());
             o.put("livestreamEnabled", livestreamEnabled());
             o.put("syncFrom", syncFrom());
             o.put("syncLinked", !syncToken().isEmpty());

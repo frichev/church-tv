@@ -294,7 +294,7 @@ public final class WebServer {
 
         // A TV that copies another TV's announcements can't edit them itself.
         boolean follower = !store.syncFrom().isEmpty();
-        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/move")
+        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/move") || path.equals("/api/order")
                 || path.startsWith("/api/special-upload") || path.startsWith("/api/special-delete") || path.startsWith("/api/special-update"))) {
             drain(headers, in);
             text(out, 409, "This TV copies its announcements from the TV at " + store.syncFrom() + ". Make changes there.");
@@ -302,6 +302,20 @@ public final class WebServer {
         }
 
         switch (path) {
+            case "/api/order": {
+                String body = readBody(headers, in, 256 * 1024);
+                java.util.List<String> names = new java.util.ArrayList<>();
+                try {
+                    org.json.JSONArray a = new org.json.JSONArray(body);
+                    for (int i = 0; i < a.length(); i++) names.add(a.getString(i));
+                } catch (org.json.JSONException e) { text(out, 400, "Bad order"); return; }
+                if (store.reorder(names)) ok(out); else text(out, 409, "The list changed meanwhile. Please try again.");
+                return;
+            }
+            case "/api/theme":
+                store.setTheme(readBody(headers, in, 16 * 1024));
+                ok(out);
+                return;
             case "/api/special-upload": {
                 File dest = receive(q.get("name"), store.specialDir(), headers, in, out);
                 if (dest == null) return;
@@ -567,6 +581,20 @@ public final class WebServer {
                 + "Connection: close\r\n\r\n";
         out.write(h.getBytes(StandardCharsets.US_ASCII));
         out.write(body);
+    }
+
+    /** Reads a small request body as text (anything beyond max is discarded). */
+    private static String readBody(Map<String, String> headers, InputStream in, int max) throws IOException {
+        long len = parseLong(headers.get("content-length"), 0);
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        while (len > 0) {
+            int n = in.read(buf, 0, (int) Math.min(buf.length, len));
+            if (n < 0) break;
+            if (b.size() < max) b.write(buf, 0, Math.min(n, max - b.size()));
+            len -= n;
+        }
+        return b.toString("UTF-8");
     }
 
     private static void drain(Map<String, String> headers, InputStream in) throws IOException {

@@ -49,12 +49,29 @@
   .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
   @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } .thumb { width:84px; }
     li.item { flex-wrap: wrap; } .meta { flex: 1 1 calc(100% - 100px); } .ctrls { width: 100%; justify-content: flex-end; } }
+  .header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin: 4px 0 18px; }
+  .header h1 { margin:0; }
+  .grip { cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; font-size:20px; line-height:1; padding:8px 6px; color:var(--muted); flex:none; }
+  li.item.dragging { opacity:.85; background:var(--bg); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.25); position:relative; z-index:2; }
+  body.reordering { user-select:none; -webkit-user-select:none; }
+  .card { position:relative; }
+  .colorTag { display:none; position:absolute; top:10px; right:12px; align-items:center; gap:6px; font-size:13px;
+              background:var(--card); border:1px solid var(--line); border-radius:8px; padding:4px 8px; color:var(--text); z-index:3; }
+  body.editing-colors .colorTag { display:inline-flex; }
+  body.editing-colors .card { outline:2px dashed var(--accent); outline-offset:3px; padding-top:54px; }
+  body.editing-colors #themeBar { padding-top:16px; }
+  input[type=color] { width:38px; height:28px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
+  #themeBar { display:none; }
+  body.editing-colors #themeBar { display:block; }
   #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1b1f27; color:#fff; padding:10px 16px; border-radius:8px; display:none; max-width:90vw; }
 </style>
 </head>
 <body>
 <main>
-  <h1><span id="tvName">Church TV</span> <span id="ver" class="muted" style="font-size:15px;font-weight:500"></span></h1>
+  <div class="header">
+    <h1><span id="tvName">Church TV</span> <span id="ver" class="muted" style="font-size:15px;font-weight:500"></span></h1>
+    <button class="small" id="bColors" style="display:none">Edit colors</button>
+  </div>
 
   <section class="card" id="gate" style="display:none; max-width:420px">
     <h2 id="gateTitle">Enter PIN</h2>
@@ -67,7 +84,17 @@
 
   <div id="app" style="display:none">
 
-  <section class="card">
+  <section class="card" id="themeBar">
+    <h2>Edit colors</h2>
+    <div class="muted">Pick a color for each section using the box in its top-right corner. Text switches between light and dark automatically so it stays readable. Colors are saved on this TV, so every computer and phone sees them. Click <b>Done editing colors</b> at the top when you're finished.</div>
+    <div class="row-actions" style="align-items:center">
+      <label style="margin:0; display:flex; align-items:center; gap:8px">Page background <input type="color" id="colPage"></label>
+      <label style="margin:0; display:flex; align-items:center; gap:8px">Buttons &amp; highlights <input type="color" id="colAccent"></label>
+      <button class="small danger" id="bColorsReset">Reset all colors</button>
+    </div>
+  </section>
+
+  <section class="card" id="secStatus">
     <div class="status">
       <span id="modePill" class="pill"><span class="dot"></span><span id="modeText">…</span></span>
       <span id="modeHow" class="muted"></span>
@@ -79,11 +106,12 @@
     <div id="annOnly" class="muted" style="margin-top:8px; display:none">This TV shows announcements only (livestream switching is off in Settings).</div>
     <div id="liveOnly">
     <div class="muted" id="checkText" style="margin-top:8px"></div>
-    <div class="buttons">
-      <button id="bAuto" data-mode="auto">Automatic</button>
-      <button id="bLive" data-mode="live">Show livestream</button>
-      <button id="bAnn" data-mode="announcements">Show announcements</button>
-    </div>
+    <label for="modeSel" style="font-weight:600; color:var(--text); margin-top:14px">Mode</label>
+    <select id="modeSel" style="max-width:320px">
+      <option value="auto">Automatic</option>
+      <option value="live">Show livestream</option>
+      <option value="announcements">Show announcements</option>
+    </select>
     <div class="muted" style="margin-top:8px">Automatic switches to the livestream when the channel goes live and back to announcements when it ends. A manual choice lasts until the stream starts or stops.</div>
     </div>
     <div class="row-actions">
@@ -93,7 +121,7 @@
     <div class="warn" id="permWarn" style="display:none">The TV hasn't been given permission to bring Church TV back on screen by itself. Run the setup script once from a computer (see the setup guide).</div>
   </section>
 
-  <section class="card">
+  <section class="card" id="secAnn">
     <h2>Announcements</h2>
     <div id="followNote" class="muted" style="display:none; margin-bottom:10px"></div>
     <div id="drop">Drop videos or images here, or <u>click to choose files</u><br>
@@ -104,7 +132,49 @@
     <div class="muted" id="space" style="margin-top:8px"></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="secSettings">
+    <h2>Settings</h2>
+    <div id="loopFollowNote" class="muted" style="display:none">Loop settings are copied from the other TV.</div>
+    <div class="grid2">
+      <div>
+        <label for="secs">Show each image for (seconds)</label>
+        <input id="secs" type="number" min="2" max="600">
+      </div>
+      <div class="liveSetting">
+        <label for="pb">Play the livestream</label>
+        <select id="pb">
+          <option value="inapp">Inside Church TV (recommended)</option>
+          <option value="youtubeapp">In the YouTube app</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2">
+      <div>
+        <label for="tr">Transition between announcements</label>
+        <select id="tr">
+          <option value="dissolve">Cross dissolve</option>
+          <option value="black">Fade through black</option>
+          <option value="none">None (cut)</option>
+        </select>
+      </div>
+      <div>
+        <label for="trms">Transition length</label>
+        <select id="trms">
+          <option value="500">Quick (0.5 s)</option>
+          <option value="1000">Normal (1 s)</option>
+          <option value="1500">Slow (1.5 s)</option>
+          <option value="2500">Very slow (2.5 s)</option>
+        </select>
+      </div>
+    </div>
+    <div class="liveSetting">
+      <label for="chan">YouTube channel</label>
+      <input id="chan" type="text" placeholder="@yourchannel">
+    </div>
+    <div class="row-actions"><button class="primary" id="bSave">Save settings</button></div>
+  </section>
+
+  <section class="card" id="secSpecial">
     <h2>Countdown &amp; special signage</h2>
     <div class="muted">Items here never play in the announcement loop. Put one on screen with <b>Show now</b>, or from ProPresenter (Rosstalk) or Companion (web link). <b>Play once</b> items (like the countdown) go back to normal when they finish. <b>Stay on screen</b> items (like sale signage) stay until you click <b>Back to announcements</b> or send the "back" cue.</div>
     <div id="dropSp" style="margin-top:12px">Drop a countdown video or signage graphic here, or <u>click to choose a file</u></div>
@@ -133,7 +203,7 @@
     <pre id="cueLog" style="white-space:pre-wrap; font-size:12px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:200px; overflow:auto; margin:0">No cues received yet.</pre>
   </section>
 
-  <section class="card">
+  <section class="card" id="secTv">
     <h2>This TV</h2>
     <div class="grid2">
       <div>
@@ -180,49 +250,7 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>Settings</h2>
-    <div id="loopFollowNote" class="muted" style="display:none">Loop settings are copied from the other TV.</div>
-    <div class="grid2">
-      <div>
-        <label for="secs">Show each image for (seconds)</label>
-        <input id="secs" type="number" min="2" max="600">
-      </div>
-      <div class="liveSetting">
-        <label for="pb">Play the livestream</label>
-        <select id="pb">
-          <option value="inapp">Inside Church TV (recommended)</option>
-          <option value="youtubeapp">In the YouTube app</option>
-        </select>
-      </div>
-    </div>
-    <div class="grid2">
-      <div>
-        <label for="tr">Transition between announcements</label>
-        <select id="tr">
-          <option value="dissolve">Cross dissolve</option>
-          <option value="black">Fade through black</option>
-          <option value="none">None (cut)</option>
-        </select>
-      </div>
-      <div>
-        <label for="trms">Transition length</label>
-        <select id="trms">
-          <option value="500">Quick (0.5 s)</option>
-          <option value="1000">Normal (1 s)</option>
-          <option value="1500">Slow (1.5 s)</option>
-          <option value="2500">Very slow (2.5 s)</option>
-        </select>
-      </div>
-    </div>
-    <div class="liveSetting">
-      <label for="chan">YouTube channel</label>
-      <input id="chan" type="text" placeholder="@yourchannel">
-    </div>
-    <div class="row-actions"><button class="primary" id="bSave">Save settings</button></div>
-  </section>
-
-  <section class="card">
+  <section class="card" id="secSecurity">
     <h2>Security</h2>
     <div class="grid2">
       <div>
@@ -241,7 +269,7 @@
     <div class="muted" style="margin-top:8px">Changing the PIN signs out every other computer and phone.</div>
   </section>
 
-  <section class="card">
+  <section class="card" id="secQuality">
     <h2>Picture quality check</h2>
     <div class="muted">Shows a sharpness test on the TV for 30 seconds. Stand close to the screen: if the <b>top half</b> shows fine stripes (like the bottom half, only finer), the TV is showing true 4K. If the top half looks like flat grey, pictures are being reduced to 1080p.</div>
     <div class="row-actions">
@@ -316,10 +344,7 @@ function render() {
     live ? (s.videoId ? 'Showing livestream' : 'Waiting for livestream') : 'Showing announcements';
   $('modeHow').textContent = s.override ? 'Manual' : 'Automatic';
   $('checkText').textContent = 'YouTube @' + s.channel + ': ' + s.lastCheckResult + ' · checked ' + ago(s.lastCheck);
-  ['bAuto','bLive','bAnn'].forEach(function (id) {
-    var m = $(id).dataset.mode;
-    $(id).classList.toggle('sel', (s.override || 'auto') === m);
-  });
+  if (document.activeElement !== $('modeSel')) $('modeSel').value = s.override || 'auto';
   $('permWarn').style.display = s.autoStartReady ? 'none' : 'block';
   renderExtras(s);
   $('space').textContent = 'Free space on TV: ' + fmtSize(s.freeBytes) + (s.display ? ' · ' + s.display : '');
@@ -332,12 +357,17 @@ function render() {
 
   var follower = !!s.syncFrom;
   var key = JSON.stringify(s.items) + follower;
-  if (key === lastListKey) return;
+  if (key === lastListKey || drag) return;
   lastListKey = key;
   var ul = $('list'); ul.innerHTML = '';
   if (!s.items.length) { ul.innerHTML = '<li class="muted">No announcements yet. The TV shows a welcome screen until you add some.</li>'; return; }
   s.items.forEach(function (it, i) {
     var li = document.createElement('li'); li.className = 'item';
+    li.dataset.name = it.name;
+    if (!follower) {
+      var grip = document.createElement('span'); grip.className = 'grip'; grip.textContent = '\u283f';
+      grip.title = 'Drag to reorder'; li.appendChild(grip);
+    }
     var src = '/media/' + encodeURIComponent(it.name) + '?v=' + it.v;
     var th;
     if (it.type === 'image') { th = document.createElement('img'); th.src = src; th.loading = 'lazy'; }
@@ -384,6 +414,7 @@ function copyText(t) {
   document.execCommand('copy'); document.body.removeChild(ta); done();
 }
 function renderExtras(s) {
+  syncTheme(s);
   $('tvName').textContent = s.tvName; document.title = s.tvName + ' Control';
   $('ver').textContent = s.version ? 'version ' + s.version : '';
   var ls = s.livestreamEnabled, follower = !!s.syncFrom;
@@ -508,6 +539,143 @@ function uploadSpecial(f) {
   x.send(f);
 }
 
+// ---- drag to reorder (mouse or finger, using the \u283f handle) ----
+var drag = null;
+function currentOrder() { return Array.prototype.map.call($('list').querySelectorAll('li.item'), function (li) { return li.dataset.name; }); }
+$('list').addEventListener('pointerdown', function (e) {
+  var g = e.target.closest && e.target.closest('.grip');
+  if (!g) return;
+  e.preventDefault();
+  var li = g.closest('li.item');
+  drag = { li: li, id: e.pointerId, before: currentOrder().join('\n'), y: e.clientY };
+  drag.raf = requestAnimationFrame(edgeScroll);
+  li.classList.add('dragging');
+  document.body.classList.add('reordering');
+  try { g.setPointerCapture(e.pointerId); } catch (x) {}
+});
+function placeDragged(y) {
+  var ul = $('list'), target = null;
+  var others = Array.prototype.filter.call(ul.querySelectorAll('li.item'), function (x) { return x !== drag.li; });
+  for (var i = 0; i < others.length; i++) {
+    var r = others[i].getBoundingClientRect();
+    if (y < r.top + r.height / 2) { target = others[i]; break; }
+  }
+  if (target) { if (drag.li.nextElementSibling !== target) ul.insertBefore(drag.li, target); }
+  else if (ul.lastElementChild !== drag.li) ul.appendChild(drag.li);
+}
+// Keep scrolling while the finger/mouse is held near the top or bottom edge of the screen.
+function edgeScroll() {
+  if (!drag) return;
+  var y = drag.y, step = 0;
+  if (y < 80) step = -Math.ceil((80 - y) / 5); else if (y > window.innerHeight - 80) step = Math.ceil((y - (window.innerHeight - 80)) / 5);
+  if (step) { window.scrollBy(0, step); placeDragged(y); }
+  drag.raf = requestAnimationFrame(edgeScroll);
+}
+// Movement and release are watched on the whole page: moving the row inside the list makes the
+// browser drop its "pointer capture", so the finger may be lifted over anything.
+document.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  e.preventDefault();
+  drag.y = Math.max(0, Math.min(window.innerHeight, e.clientY));
+  placeDragged(drag.y);
+});
+function endDrag(e) {
+  if (!drag || (e && e.pointerId !== drag.id)) return;
+  var d = drag; drag = null;
+  cancelAnimationFrame(d.raf);
+  d.li.classList.remove('dragging');
+  document.body.classList.remove('reordering');
+  var now = currentOrder();
+  if (now.join('\n') === d.before) return;
+  fetch('/api/order', { method: 'POST', body: JSON.stringify(now) }).then(function (r) {
+    if (r.status === 401) return showGate();
+    if (!r.ok) return r.text().then(function (t) { toast(t); });
+    toast('New order saved');
+  }).catch(function () { toast('Couldn\u2019t save the new order'); })
+    .then(function () { lastListKey = ''; refresh(); });
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
+// ---- colors (saved on the TV) ----
+var SECS = { secStatus: 'Status', secAnn: 'Announcements', secSettings: 'Settings', secSpecial: 'Countdown & signage',
+             secTv: 'This TV', secSecurity: 'Security', secQuality: 'Picture quality' };
+var theme = {}, themeKey = null, editingColors = false, themeSaveTimer = null;
+function lum(hex) {
+  var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function setVars(el, color) {
+  var props = ['--card', '--text', '--muted', '--line', '--bg'];
+  if (!color) { props.forEach(function (p) { el.style.removeProperty(p); }); el.style.removeProperty('background'); el.style.removeProperty('color'); return; }
+  var dark = lum(color) < 0.4;
+  el.style.setProperty('--card', color);
+  el.style.setProperty('--text', dark ? '#f2f4f7' : '#1b1f27');
+  el.style.setProperty('--muted', dark ? 'rgba(242,244,247,.75)' : 'rgba(27,31,39,.68)');
+  el.style.setProperty('--line', dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.14)');
+  el.style.setProperty('--bg', dark ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.6)');
+  el.style.background = color;
+  el.style.color = dark ? '#f2f4f7' : '#1b1f27';
+}
+function applyTheme() {
+  Object.keys(SECS).forEach(function (id) { if ($(id)) setVars($(id), theme[id]); });
+  var hdr = document.querySelector('.header');
+  if (theme.page) {
+    document.body.style.background = theme.page;
+    var dk = lum(theme.page) < 0.4;
+    hdr.style.color = dk ? '#f2f4f7' : '#1b1f27';
+    hdr.style.setProperty('--muted', dk ? 'rgba(242,244,247,.75)' : 'rgba(27,31,39,.68)');
+  } else { document.body.style.removeProperty('background'); hdr.style.removeProperty('color'); hdr.style.removeProperty('--muted'); }
+  if (theme.accent) {
+    document.documentElement.style.setProperty('--accent', theme.accent);
+    document.documentElement.style.setProperty('--accent-text', lum(theme.accent) < 0.45 ? '#ffffff' : '#111111');
+  } else { document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-text'); }
+}
+function toHex(rgb) {
+  var m = (rgb || '').match(/\d+/g); if (!m) return '#ffffff';
+  return '#' + m.slice(0, 3).map(function (v) { return ('0' + (+v).toString(16)).slice(-2); }).join('');
+}
+function fillColorInputs() {
+  Object.keys(SECS).forEach(function (id) { var i = $(id) && $(id).querySelector('.colorTag input'); if (i) i.value = theme[id] || toHex(getComputedStyle($(id)).backgroundColor); });
+  $('colPage').value = theme.page || toHex(getComputedStyle(document.body).backgroundColor);
+  var acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  $('colAccent').value = theme.accent || (/^#[0-9a-f]{6}$/i.test(acc) ? acc : '#2f5bd3');
+}
+function saveTheme(now) {
+  clearTimeout(themeSaveTimer);
+  var go = function () {
+    fetch('/api/theme', { method: 'POST', body: JSON.stringify(theme) }).then(function (r) { if (r.status === 401) showGate(); themeKey = JSON.stringify(theme); });
+  };
+  if (now) go(); else themeSaveTimer = setTimeout(go, 600);
+}
+Object.keys(SECS).forEach(function (id) {
+  var tag = document.createElement('label'); tag.className = 'colorTag';
+  tag.innerHTML = '<span></span><input type="color">';
+  tag.firstChild.textContent = SECS[id] + ' color';
+  tag.lastChild.oninput = function () { theme[id] = tag.lastChild.value; applyTheme(); saveTheme(); };
+  if ($(id)) $(id).appendChild(tag);
+});
+$('colPage').oninput = function () { theme.page = $('colPage').value; applyTheme(); saveTheme(); };
+$('colAccent').oninput = function () { theme.accent = $('colAccent').value; applyTheme(); saveTheme(); };
+$('bColorsReset').onclick = function () {
+  if (!confirm('Go back to the original colors?')) return;
+  theme = {}; applyTheme(); fillColorInputs(); saveTheme(true); toast('Colors reset');
+};
+$('bColors').onclick = function () {
+  editingColors = !editingColors;
+  document.body.classList.toggle('editing-colors', editingColors);
+  $('bColors').textContent = editingColors ? 'Done editing colors' : 'Edit colors';
+  $('bColors').classList.toggle('primary', editingColors);
+  if (editingColors) { fillColorInputs(); window.scrollTo(0, 0); } else { saveTheme(true); toast('Colors saved'); }
+};
+function syncTheme(s) {
+  $('bColors').style.display = '';
+  if (editingColors) return;                 // don't overwrite what you're editing
+  var k = JSON.stringify(s.theme || {});
+  if (k === themeKey) return;
+  themeKey = k; theme = s.theme || {}; applyTheme();
+}
+
 function refresh() {
   return fetch('/api/state', { cache: 'no-store' }).then(function (r) {
       if (r.status === 401) { showGate(); throw new Error('auth'); }
@@ -515,9 +683,11 @@ function refresh() {
     .then(function (s) { state = s; render(); }).catch(function (e) { if (e.message !== 'auth') $('checkText').textContent = 'Can’t reach the TV. Is it on and connected?'; });
 }
 
-['bAuto','bLive','bAnn'].forEach(function (id) {
-  $(id).onclick = function () { post('/api/mode?m=' + $(id).dataset.mode).then(refresh).then(function(){ toast('Sent to TV'); }); };
-});
+$('modeSel').onchange = function () {
+  var m = $('modeSel').value;
+  post('/api/mode?m=' + m).then(function () { $('modeSel').blur(); return refresh(); }).then(function () { toast('Mode changed'); })
+    .catch(function (e) { toast(e.message); });
+};
 $('bCheck').onclick = function () { post('/api/check').then(function () { toast('Checking YouTube…'); setTimeout(refresh, 4000); }); };
 $('bReload').onclick = function () { post('/api/reload').then(function () { toast('TV screen restarted'); }); };
 $('bSave').onclick = function () {

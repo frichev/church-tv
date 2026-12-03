@@ -67,14 +67,19 @@ On any computer or phone on the building network, open **`http://<TV IP>:8080`**
 **PIN:** the first time anyone opens the control page, it asks them to **create a PIN** (4 to 8 digits), so do this yourself straight after installing. After that, each new computer or phone has to enter the PIN once and then stays signed in. You can change the PIN, or sign a device out, under **Security** at the bottom of the page. Changing the PIN signs out every other device. After 5 wrong PINs, sign-in is locked for 5 minutes. The TV itself never needs the PIN.
 
 - **Announcements:** drag videos or images in. Use ↑ ↓ to reorder and **Delete** to remove. MP4 videos work best.
-- **Automatic** (normal setting): announcements loop until the channel goes live, then the TV switches to the stream. It switches back when the stream ends.
-- **Show livestream / Show announcements:** a manual override. It lasts until the stream starts or stops, then the TV goes back to Automatic.
+- **Reorder** by dragging the ⠿ handle (mouse or finger; hold near the top or bottom edge to scroll), or with ↑ ↓.
+- **Mode** dropdown: **Automatic** (normal setting): announcements loop until the channel goes live, then the TV switches to the stream. It switches back when the stream ends.
+- **Mode → Show livestream / Show announcements:** a manual override. It lasts until the stream starts or stops, then the TV goes back to Automatic.
 - **Check for livestream now:** the TV checks YouTube once a minute; this checks immediately.
 - **Restart TV screen:** reloads the TV display if anything looks stuck.
 
 For privacy, the TV never shows the control page address on screen. If you forget it, find the TV's IP address under **Settings → My Fire TV → About → Network** and add `:8080` to the end.
 
 ---
+
+## Colors
+
+Click **Edit colors** at the top of the control page. Each section gets a color box in its top-right corner, and there are boxes for the page background and for buttons and highlights. Text switches between light and dark automatically. Click **Done editing colors** when you're finished. Colors are saved on that TV, so every computer and phone sees them, and each TV can have its own colors. **Reset all colors** goes back to the originals.
 
 ## Two TVs: copying announcements
 
