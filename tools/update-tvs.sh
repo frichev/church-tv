@@ -16,22 +16,33 @@ REPO="frichev/church-tv"
 PKG="org.heartofthefather.churchtv"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-# ---------- get adb (downloads Google's platform-tools the first time) ----------
-ADB="$(command -v adb || true)"
-if [ -z "${ADB}" ]; then
-  TOOLS="${HERE}/platform-tools"
-  if [ ! -x "${TOOLS}/adb" ]; then
-    case "$(uname -s)" in
-      Darwin) ZIP=platform-tools-latest-darwin.zip ;;
-      Linux)  ZIP=platform-tools-latest-linux.zip ;;
-      *) echo "Please install Android platform-tools (adb) first."; exit 1 ;;
-    esac
-    echo "Downloading Android platform-tools (adb) from Google..."
-    curl -fsSL -o "${HERE}/${ZIP}" "https://dl.google.com/android/repository/${ZIP}" || { echo "Download failed."; exit 1; }
+# ---------- get adb ----------
+# Always use our own up-to-date copy of Google's platform-tools (kept next to this script), not
+# whatever adb may already be installed on the Mac: an older copy elsewhere can be blocked from the
+# local network by macOS ("No route to host") even when this one works.
+TOOLS="${HERE}/platform-tools"
+case "$(uname -s)" in
+  Darwin) ZIP=platform-tools-latest-darwin.zip ;;
+  Linux)  ZIP=platform-tools-latest-linux.zip ;;
+  *) echo "This updater runs on a Mac."; exit 1 ;;
+esac
+# Refresh it once a month so it stays current.
+if [ ! -x "${TOOLS}/adb" ] || [ -n "$(find "${TOOLS}/adb" -mtime +30 2>/dev/null)" ]; then
+  echo "Downloading Android platform-tools (adb) from Google..."
+  if curl -fsSL -o "${HERE}/${ZIP}" "https://dl.google.com/android/repository/${ZIP}"; then
+    rm -rf "${TOOLS}"
     (cd "${HERE}" && unzip -q -o "${ZIP}" && rm -f "${ZIP}")
+    touch "${TOOLS}/adb" 2>/dev/null
+  else
+    rm -f "${HERE}/${ZIP}"
+    [ -x "${TOOLS}/adb" ] || { echo "Couldn't download adb from Google."; exit 1; }
+    echo "(Couldn't refresh adb; using the saved copy.)"
   fi
-  ADB="${TOOLS}/adb"
 fi
+ADB="${TOOLS}/adb"
+# Stop any adb helper started by a different adb copy, so ours is the one talking to the TVs.
+"${ADB}" kill-server >/dev/null 2>&1
+echo "Using $("${ADB}" version 2>/dev/null | head -1) (${ADB})"
 
 # ---------- download the newest app ----------
 # Ask GitHub for the newest commit and download that exact file, so a just-published
@@ -51,6 +62,11 @@ for TV in ${TVS}; do
   # Is anything answering at that address at all? (A TV that's off or asleep doesn't.)
   if ping -c 1 -W 2000 "${TV}" >/dev/null 2>&1 || ping -c 1 -W 2 "${TV}" >/dev/null 2>&1; then REACH=yes; else REACH=no; fi
   CONNECT="$("${ADB}" connect "${TV}:5555" 2>&1 | tr -d '\r')"
+  case "${CONNECT}" in
+    *"No route to host"*)
+      "${ADB}" kill-server >/dev/null 2>&1; sleep 1
+      CONNECT="$("${ADB}" connect "${TV}:5555" 2>&1 | tr -d '\r')" ;;
+  esac
   STATE=""
   case "${CONNECT}" in
     *"connected to"*)
