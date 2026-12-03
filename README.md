@@ -68,6 +68,7 @@ On any computer or phone on the building network, open **`http://<TV IP>:8080`**
 
 - **Updating a graphic:** just upload the new version **with the same file name**. It replaces the old one in the same spot in the loop (no need to delete it first, and no need for new names like "women-1b.jpg"). The same works for countdown and signage items, which keep their cues and links.
 - **Announcements:** drag videos or images in. Use ↑ ↓ to reorder and **Delete** to remove. MP4 videos work best.
+- **Showing a slide more than once:** use **Duplicate** (on a phone, it's in the ⋯ menu). It adds a copy right after the original, named like "Women Night (2).jpg", which you can then drag anywhere in the loop. Each copy is its own file, so deleting one leaves the others.
 - **Reorder** by dragging the ⠿ handle (mouse or finger; hold near the top or bottom edge to scroll), or with ↑ ↓.
 - **Mode** dropdown: **Automatic** (normal setting): announcements loop until the channel goes live, then the TV switches to the stream. It switches back when the stream ends.
 - **Mode → Show livestream / Show announcements:** a manual override. It lasts until the stream starts or stops, then the TV goes back to Automatic.

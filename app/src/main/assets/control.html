@@ -349,7 +349,7 @@
   </div>
 </main>
 <div id="toast"></div>
-<div id="itemMenu"><button data-a="up">↑ Move up</button><button data-a="down">↓ Move down</button><button data-a="top">⤒ Move to top</button><button data-a="delete" class="danger">🗑 Delete</button></div>
+<div id="itemMenu"><button data-a="up">↑ Move up</button><button data-a="down">↓ Move down</button><button data-a="top">⤒ Move to top</button><button data-a="duplicate">⧉ Duplicate</button><button data-a="delete" class="danger">🗑 Delete</button></div>
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
@@ -462,13 +462,14 @@ function render() {
       meta.lastChild.appendChild(q);
     }
     var c = document.createElement('div'); c.className = 'ctrls';
-    c.innerHTML = follower ? '' : '<button class="small" title="Move up">↑</button><button class="small" title="Move down">↓</button><button class="small danger" title="Delete">Delete</button>';
+    c.innerHTML = follower ? '' : '<button class="small" title="Move up">↑</button><button class="small" title="Move down">↓</button><button class="small" title="Duplicate (play this slide again right after)">Duplicate</button><button class="small danger" title="Delete">Delete</button>';
     var q = '?name=' + encodeURIComponent(it.name);
     if (!follower) c.children[0].onclick = function () { post('/api/move' + q + '&dir=up').then(refresh); };
     if (!follower) c.children[1].onclick = function () { post('/api/move' + q + '&dir=down').then(refresh); };
-    if (!follower) c.children[2].onclick = function () { if (confirm('Delete "' + it.name + '"?')) post('/api/delete' + q).then(refresh); };
+    if (!follower) c.children[2].onclick = function () { duplicateItem(it.name); };
+    if (!follower) c.children[3].onclick = function () { if (confirm('Delete "' + it.name + '"?')) post('/api/delete' + q).then(refresh); };
     li.appendChild(th); li.appendChild(meta); li.appendChild(c);
-    if (!follower) {   // phones: one "..." menu instead of the three buttons
+    if (!follower) {   // phones: one "..." menu instead of the row of buttons
       var more = document.createElement('button'); more.className = 'more'; more.textContent = '\u22ef'; more.title = 'More';
       more.onclick = function (e) { e.stopPropagation(); openItemMenu(more, it.name); };
       li.appendChild(more);
@@ -638,6 +639,15 @@ window.addEventListener('scroll', function () {
   document.querySelector('.header').classList.toggle('stuck', window.scrollY > 8);
 }, { passive: true });
 
+// ---- duplicate an announcement (a copy right after it, so it plays twice in the loop) ----
+function duplicateItem(name) {
+  toast('Duplicating…');
+  post('/api/duplicate?name=' + encodeURIComponent(name))
+    .then(function (r) { return r.text(); })
+    .then(function (copy) { toast('Added "' + copy + '" right after the original'); lastListKey = ''; refresh(); })
+    .catch(function (x) { toast(x.message); });
+}
+
 // ---- phone "..." menu for an announcement ----
 var menuFor = null;
 function openItemMenu(btn, name) {
@@ -671,6 +681,8 @@ $('itemMenu').addEventListener('click', function (e) {
       if (!r.ok) return r.text().then(toast);
       toast('Moved to the top');
     }).then(function () { lastListKey = ''; refresh(); });
+  } else if (a === 'duplicate') {
+    duplicateItem(name);
   } else if (a === 'delete') {
     if (confirm('Delete "' + name + '"?')) post('/api/delete' + q).then(refresh).catch(function (x) { toast(x.message); });
   }

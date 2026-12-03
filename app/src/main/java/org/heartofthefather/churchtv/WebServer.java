@@ -299,7 +299,7 @@ public final class WebServer {
 
         // A TV that copies another TV's announcements can't edit them itself.
         boolean follower = !store.syncFrom().isEmpty();
-        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/move") || path.equals("/api/order")
+        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/duplicate") || path.equals("/api/move") || path.equals("/api/order")
                 || path.startsWith("/api/special-upload") || path.startsWith("/api/special-delete") || path.startsWith("/api/special-update"))) {
             drain(headers, in);
             text(out, 409, "This TV copies its announcements from the TV at " + store.syncFrom() + ". Make changes there.");
@@ -392,6 +392,16 @@ public final class WebServer {
                 host.mediaChanged();
                 ok(out);
                 return;
+            case "/api/duplicate": {
+                drain(headers, in);
+                String copy;
+                try { copy = store.duplicate(q.get("name")); }
+                catch (IOException e) { text(out, 507, e.getMessage() == null ? "Couldn't copy the file." : e.getMessage()); return; }
+                if (copy == null) { text(out, 404, "That announcement isn't on this TV any more."); return; }
+                host.mediaChanged();
+                text(out, 200, copy);
+                return;
+            }
             case "/api/move":
                 drain(headers, in);
                 store.move(q.get("name"), "up".equals(q.get("dir")) ? -1 : 1);
