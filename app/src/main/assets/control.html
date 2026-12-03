@@ -349,7 +349,7 @@
   </div>
 </main>
 <div id="toast"></div>
-<div id="itemMenu"><button data-a="up">↑ Move up</button><button data-a="down">↓ Move down</button><button data-a="top">⤒ Move to top</button><button data-a="delete" class="danger">🗑 Delete</button></div>
+<div id="itemMenu"><button data-a="up">↑ Move up</button><button data-a="down">↓ Move down</button><button data-a="top">⤒ Move to top</button><button data-a="dup">⧉ Duplicate</button><button data-a="delete" class="danger">🗑 Delete</button></div>
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
@@ -462,15 +462,24 @@ function render() {
       meta.lastChild.appendChild(q);
     }
     var c = document.createElement('div'); c.className = 'ctrls';
-    c.innerHTML = follower ? '' : '<button class="small" title="Move up">↑</button><button class="small" title="Move down">↓</button><button class="small danger" title="Delete">Delete</button>';
-    var q = '?name=' + encodeURIComponent(it.name);
-    if (!follower) c.children[0].onclick = function () { post('/api/move' + q + '&dir=up').then(refresh); };
-    if (!follower) c.children[1].onclick = function () { post('/api/move' + q + '&dir=down').then(refresh); };
-    if (!follower) c.children[2].onclick = function () { if (confirm('Delete "' + it.name + '"?')) post('/api/delete' + q).then(refresh); };
+    c.innerHTML = follower ? '' : '<button class="small" title="Move up">↑</button><button class="small" title="Move down">↓</button>' +
+      '<button class="small" title="Show this slide once more in the loop">Duplicate</button><button class="small danger" title="Delete">Delete</button>';
+    if (!follower) {
+      c.children[0].onclick = function () { moveItem(i, it.name, 'up'); };
+      c.children[1].onclick = function () { moveItem(i, it.name, 'down'); };
+      c.children[2].onclick = function () { duplicateItem(i, it.name); };
+      c.children[3].onclick = function () { deleteItem(i, it.name); };
+    }
+    var times = s.items.filter(function (x) { return x.name === it.name; }).length;
+    if (times > 1) {
+      var tn = document.createElement('div'); tn.className = 'muted';
+      tn.textContent = 'In the loop ' + times + '\u00d7 (same file; updating it updates every appearance)';
+      meta.appendChild(tn);
+    }
     li.appendChild(th); li.appendChild(meta); li.appendChild(c);
-    if (!follower) {   // phones: one "..." menu instead of the three buttons
+    if (!follower) {   // phones: one "..." menu instead of the buttons
       var more = document.createElement('button'); more.className = 'more'; more.textContent = '\u22ef'; more.title = 'More';
-      more.onclick = function (e) { e.stopPropagation(); openItemMenu(more, it.name); };
+      more.onclick = function (e) { e.stopPropagation(); openItemMenu(more, i, it.name); };
       li.appendChild(more);
     }
     ul.appendChild(li);
@@ -638,13 +647,30 @@ window.addEventListener('scroll', function () {
   document.querySelector('.header').classList.toggle('stuck', window.scrollY > 8);
 }, { passive: true });
 
+// ---- acting on one appearance of an announcement (the same file can be in the loop more than once) ----
+function timesInLoop(name) { return state.items.filter(function (i) { return i.name === name; }).length; }
+function itemQ(index, name) { return '?index=' + index + '&name=' + encodeURIComponent(name); }
+function deleteItem(index, name) {
+  var n = timesInLoop(name);
+  var msg = n > 1 ? 'Remove this appearance of "' + name + '" from the loop? (It stays in the loop ' + (n - 1) + '\u00d7 more.)'
+                  : 'Delete "' + name + '"? It will be removed from the TV.';
+  if (confirm(msg)) post('/api/delete' + itemQ(index, name)).then(refresh).catch(function (x) { toast(x.message); refresh(); });
+}
+function duplicateItem(index, name) {
+  post('/api/duplicate' + itemQ(index, name)).then(function () { toast('Duplicated: it now appears ' + (timesInLoop(name) + 1) + '\u00d7 in the loop'); return refresh(); })
+    .catch(function (x) { toast(x.message); refresh(); });
+}
+function moveItem(index, name, dir) {
+  post('/api/move' + itemQ(index, name) + '&dir=' + dir).then(refresh).catch(function (x) { toast(x.message); refresh(); });
+}
+
 // ---- phone "..." menu for an announcement ----
 var menuFor = null;
-function openItemMenu(btn, name) {
+function openItemMenu(btn, index, name) {
   var m = $('itemMenu');
-  if (menuFor === name && m.style.display === 'block') { closeItemMenu(); return; }
-  menuFor = name;
-  var items = state ? state.items.map(function (i) { return i.name; }) : [], idx = items.indexOf(name);
+  if (menuFor && menuFor.index === index && m.style.display === 'block') { closeItemMenu(); return; }
+  menuFor = { index: index, name: name };
+  var items = state ? state.items.map(function (i) { return i.name; }) : [], idx = index;
   m.querySelector('[data-a=up]').disabled = idx <= 0;
   m.querySelector('[data-a=top]').disabled = idx <= 0;
   m.querySelector('[data-a=down]').disabled = idx < 0 || idx >= items.length - 1;
@@ -660,20 +686,21 @@ function closeItemMenu() { $('itemMenu').style.display = 'none'; menuFor = null;
 $('itemMenu').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b || b.disabled || !menuFor) return;
   e.stopPropagation();
-  var name = menuFor, q = '?name=' + encodeURIComponent(name), a = b.dataset.a;
+  var index = menuFor.index, name = menuFor.name, a = b.dataset.a;
   closeItemMenu();
-  if (a === 'up' || a === 'down') post('/api/move' + q + '&dir=' + a).then(refresh).catch(function (x) { toast(x.message); });
+  if (a === 'up' || a === 'down') moveItem(index, name, a);
+  else if (a === 'dup') duplicateItem(index, name);
   else if (a === 'top') {
-    var order = state.items.map(function (i) { return i.name; }).filter(function (n) { return n !== name; });
+    var order = state.items.map(function (i) { return i.name; });
+    if (order[index] !== name) { refresh(); return; }
+    order.splice(index, 1);
     order.unshift(name);
     fetch('/api/order', { method: 'POST', body: JSON.stringify(order) }).then(function (r) {
       if (r.status === 401) return showGate();
       if (!r.ok) return r.text().then(toast);
       toast('Moved to the top');
     }).then(function () { lastListKey = ''; refresh(); });
-  } else if (a === 'delete') {
-    if (confirm('Delete "' + name + '"?')) post('/api/delete' + q).then(refresh).catch(function (x) { toast(x.message); });
-  }
+  } else if (a === 'delete') deleteItem(index, name);
 });
 document.addEventListener('click', function (e) { if (menuFor && !e.target.closest('#itemMenu')) closeItemMenu(); });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeItemMenu(); });

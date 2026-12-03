@@ -207,7 +207,7 @@ public final class Store {
     public synchronized void syncPlaylistWithDisk() {
         List<String> list = playlist();
         List<String> kept = new ArrayList<>();
-        for (String s : list) if (new File(mediaDir, s).isFile() && !kept.contains(s)) kept.add(s);
+        for (String s : list) if (new File(mediaDir, s).isFile()) kept.add(s);   // an item may appear more than once
         File[] files = mediaDir.listFiles();
         if (files != null) for (File f : files) {
             String n = f.getName();
@@ -223,18 +223,52 @@ public final class Store {
     }
 
     public synchronized boolean delete(String name) {
+        return deleteAt(playlist().indexOf(name), name);
+    }
+
+    /**
+     * Removes one appearance from the loop. The file itself is erased only when no other appearance
+     * of it is left. index and name must agree (protects against another device changing the list).
+     */
+    public synchronized boolean deleteAt(int index, String name) {
         List<String> list = playlist();
-        boolean removed = list.remove(name);
-        File f = new File(mediaDir, name);
-        if (f.isFile()) removed |= f.delete();
+        if (index < 0 || index >= list.size() || !list.get(index).equals(name)) return false;
+        list.remove(index);
+        if (!list.contains(name)) {
+            File f = new File(mediaDir, name);
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
         savePlaylist(list);
-        return removed;
+        return true;
+    }
+
+    /** Shows the same file once more, right after this appearance. */
+    public synchronized boolean duplicateAt(int index, String name) {
+        List<String> list = playlist();
+        if (index < 0 || index >= list.size() || !list.get(index).equals(name)) return false;
+        list.add(index + 1, name);
+        savePlaylist(list);
+        return true;
+    }
+
+    public synchronized boolean moveAt(int index, String name, int delta) {
+        List<String> list = playlist();
+        int j = index + delta;
+        if (index < 0 || index >= list.size() || !list.get(index).equals(name) || j < 0 || j >= list.size()) return false;
+        list.remove(index);
+        list.add(j, name);
+        savePlaylist(list);
+        return true;
     }
 
     /** New order from drag-and-drop. Must contain exactly the current items, or nothing changes. */
     public synchronized boolean reorder(List<String> names) {
         List<String> cur = playlist();
-        if (names.size() != cur.size() || !new java.util.HashSet<>(names).equals(new java.util.HashSet<>(cur))) return false;
+        List<String> a = new ArrayList<>(names), b = new ArrayList<>(cur);
+        java.util.Collections.sort(a);
+        java.util.Collections.sort(b);
+        if (!a.equals(b)) return false;   // must be the same items (including repeats), just reordered
         savePlaylist(new ArrayList<>(names));
         return true;
     }
@@ -319,7 +353,7 @@ public final class Store {
     /** Replace the playlist order (used when copying from another TV). */
     public synchronized void setPlaylist(List<String> names) {
         List<String> kept = new ArrayList<>();
-        for (String n : names) if (new File(mediaDir, n).isFile() && !kept.contains(n)) kept.add(n);
+        for (String n : names) if (new File(mediaDir, n).isFile()) kept.add(n);   // duplicates allowed
         savePlaylist(kept);
     }
 

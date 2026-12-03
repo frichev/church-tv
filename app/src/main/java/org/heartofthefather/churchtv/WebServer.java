@@ -299,7 +299,7 @@ public final class WebServer {
 
         // A TV that copies another TV's announcements can't edit them itself.
         boolean follower = !store.syncFrom().isEmpty();
-        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/move") || path.equals("/api/order")
+        if (follower && (path.equals("/api/upload") || path.equals("/api/delete") || path.equals("/api/move") || path.equals("/api/order") || path.equals("/api/duplicate")
                 || path.startsWith("/api/special-upload") || path.startsWith("/api/special-delete") || path.startsWith("/api/special-update"))) {
             drain(headers, in);
             text(out, 409, "This TV copies its announcements from the TV at " + store.syncFrom() + ". Make changes there.");
@@ -386,17 +386,28 @@ public final class WebServer {
                 return;
             case "/api/sync-now": drain(headers, in); host.syncNow(); ok(out); return;
             case "/api/upload": upload(q.get("name"), headers, in, out); return;
-            case "/api/delete":
+            case "/api/delete": {
                 drain(headers, in);
-                store.delete(q.get("name"));
+                int ix = (int) parseLong(q.get("index"), -1);
+                boolean done = ix >= 0 ? store.deleteAt(ix, q.get("name")) : store.delete(q.get("name"));
                 host.mediaChanged();
-                ok(out);
+                if (done) ok(out); else text(out, 409, "The list changed meanwhile. Please try again.");
                 return;
-            case "/api/move":
+            }
+            case "/api/move": {
                 drain(headers, in);
-                store.move(q.get("name"), "up".equals(q.get("dir")) ? -1 : 1);
-                ok(out);
+                int ix = (int) parseLong(q.get("index"), -1);
+                int delta = "up".equals(q.get("dir")) ? -1 : 1;
+                if (ix >= 0) { if (store.moveAt(ix, q.get("name"), delta)) ok(out); else text(out, 409, "The list changed meanwhile. Please try again."); }
+                else { store.move(q.get("name"), delta); ok(out); }
                 return;
+            }
+            case "/api/duplicate": {
+                drain(headers, in);
+                if (store.duplicateAt((int) parseLong(q.get("index"), -1), q.get("name"))) ok(out);
+                else text(out, 409, "The list changed meanwhile. Please try again.");
+                return;
+            }
             case "/api/settings": {
                 drain(headers, in);
                 Integer secs = null;
