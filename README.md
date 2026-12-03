@@ -125,16 +125,12 @@ There are three ways to put an item on screen:
 **Both TVs at once, from the Mac (recommended).** Once, open Terminal on the Mac and run:
 
 ```bash
-mkdir -p ~/church-tv && curl -fsSL -o ~/church-tv/update-tvs.sh https://raw.githubusercontent.com/frichev/church-tv/main/tools/update-tvs.sh
+curl -fsSL https://raw.githubusercontent.com/frichev/church-tv/main/tools/install-mac-updater.sh | bash
 ```
 
-From then on, whenever there's a new version:
+That puts an **Update Church TVs** icon on the Desktop (drag it into the Dock if you like). Whenever there's a new version, **double-click it**. A Terminal window opens and updates every TV; press any key to close it when it's done. The icon always fetches the newest update script first, so it never needs to be reinstalled.
 
-```bash
-bash ~/church-tv/update-tvs.sh
-```
-
-It downloads the newest app and installs it on the Connections Room TV (192.168.1.154) and the Lobby TV (192.168.1.129), then brings Church TV back on screen and reports each TV's old and new version. Announcements, settings, PINs and colors are kept. To update just one TV, add its address, for example `bash ~/church-tv/update-tvs.sh 192.168.1.129`.
+It downloads the newest app and installs it on the Connections Room TV (192.168.1.154) and the Lobby TV (192.168.1.129), then brings Church TV back on screen and reports each TV's old and new version. Announcements, settings, PINs and colors are kept. To update just one TV from Terminal, run `bash ~/church-tv/update-tvs.sh 192.168.1.129`.
 
 Each TV needs **ADB Debugging** turned on (Settings → My Fire TV → Developer Options). The first time the Mac connects to a TV, the TV asks **"Allow USB debugging?"**: tick **Always allow from this computer** and choose **OK**. After that, updates never need anyone at the TVs.
 
